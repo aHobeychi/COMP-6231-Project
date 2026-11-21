@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Long-running workloads. Qdrant is installed separately with Helm;
+# the loader Job lives in ../jobs so `make deploy` does not rerun it.
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - redis.yaml
+  - worker.yaml
+  - gateway.yaml
+  - dashboard.yaml
+  - toolbox.yaml

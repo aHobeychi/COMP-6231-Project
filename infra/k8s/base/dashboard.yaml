@@ -1,0 +1,101 @@
+# Live system dashboard (PRD §5.8). Off the request path; read-only Kubernetes access.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: dashboard
+  namespace: wikibot
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: dashboard-read
+  namespace: wikibot
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: dashboard-read
+  namespace: wikibot
+subjects:
+  - kind: ServiceAccount
+    name: dashboard
+    namespace: wikibot
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: dashboard-read
+---
+# Nodes are cluster-scoped; read-only, used for the physical view.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: wikibot-dashboard-nodes
+rules:
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: wikibot-dashboard-nodes
+subjects:
+  - kind: ServiceAccount
+    name: dashboard
+    namespace: wikibot
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: wikibot-dashboard-nodes
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dashboard
+  namespace: wikibot
+  labels: { app: dashboard, app.kubernetes.io/part-of: wikibot }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: dashboard }
+  template:
+    metadata:
+      labels: { app: dashboard, app.kubernetes.io/part-of: wikibot }
+    spec:
+      serviceAccountName: dashboard
+      containers:
+        - name: dashboard
+          image: wikibot
+          imagePullPolicy: Always
+          command: ["python", "-m", "wikibot.dashboard.server"]
+          ports: [{ containerPort: 8080 }]
+          envFrom:
+            - configMapRef: { name: app-config }
+            - secretRef: { name: app-secrets }
+          env:
+            - name: POD_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - name: NODE_NAME
+              valueFrom: { fieldRef: { fieldPath: spec.nodeName } }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8080 }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { cpu: 500m, memory: 512Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dashboard
+  namespace: wikibot
+spec:
+  selector: { app: dashboard }
+  ports: [{ port: 8080, targetPort: 8080 }]

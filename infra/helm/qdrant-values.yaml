@@ -1,0 +1,39 @@
+# Shared Qdrant Helm values (chart: qdrant/qdrant). Used unchanged on kind and GKE;
+# only the storage class differs (qdrant-values-local.yaml / qdrant-values-gke.yaml).
+# Pin the chart version in the Makefile (QDRANT_CHART_VERSION) once M0 works.
+replicaCount: 3
+
+# image:
+#   tag: "vX.Y.Z"   # pin together with the chart version
+
+config:
+  cluster:
+    enabled: true
+    p2p:
+      port: 6335
+    consensus:
+      tick_period_ms: 100
+  storage:
+    on_disk_payload: true
+
+persistence:
+  size: 4Gi
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 768Mi
+  limits:
+    memory: 2Gi
+
+# One Qdrant pod per machine, so losing a node loses at most one replica.
+affinity:
+  podAntiAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: qdrant
+        topologyKey: kubernetes.io/hostname
+
+podLabels:
+  app.kubernetes.io/part-of: wikibot

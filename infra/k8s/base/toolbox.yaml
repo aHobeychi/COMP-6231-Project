@@ -1,0 +1,36 @@
+# Idle pod with the app image, used to run operator tools inside the cluster
+# (benchmarks, shard table, cache clear) via `kubectl exec deploy/toolbox -- ...`,
+# so their network path matches the real system. Not on the request path.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: toolbox
+  namespace: wikibot
+  labels: { app: toolbox, app.kubernetes.io/part-of: wikibot }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: toolbox }
+  template:
+    metadata:
+      labels: { app: toolbox, app.kubernetes.io/part-of: wikibot }
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: toolbox
+          image: wikibot
+          imagePullPolicy: Always
+          command: ["sleep", "infinity"]
+          envFrom:
+            - configMapRef: { name: app-config }
+            - secretRef: { name: app-secrets }
+          env:
+            - name: POD_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - name: NODE_NAME
+              valueFrom: { fieldRef: { fieldPath: spec.nodeName } }
+            - name: HF_HUB_OFFLINE
+              value: "1"
+          resources:
+            requests: { cpu: 50m, memory: 256Mi }
+            limits: { memory: 1Gi }

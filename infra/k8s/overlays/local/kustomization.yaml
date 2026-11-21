@@ -1,0 +1,13 @@
+# kind overlay. Overlay rule (PRD §7): only image refs, storage classes and
+# replica counts may differ from the gke overlay. One deliberate exception:
+# the opt-in chaos component (dashboard kill mode) is enabled here.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+components:
+  - ../../components/chaos
+images:
+  - name: wikibot
+    newName: localhost:5001/wikibot
+    newTag: dev

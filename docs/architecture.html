@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WikiBot Architecture</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #1b2330; --muted: #5d6b7e; --line: #d5dbe3; --soft: #eef1f5;
+    --read: #2f6feb; --write: #c2410c; --new: #1a7f37; --newbg: #e6f4ea; --chg: #9a6700; --chgbg: #fff4d6;
+    --ext: #7c3aed; --extbg: #f4effe; --data: #0f766e; --databg: #e6f5f3; --gcp: #1a73e8; --gcpbg: #eef4fe;
+    --box: #ffffff; --boxline: #c3cbd6; --region: #f0f3f7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0d1117; --panel: #151b23; --ink: #e6edf3; --muted: #8b98a8; --line: #2a3442; --soft: #1b2330;
+      --read: #6ea8fe; --write: #f0883e; --new: #3fb950; --newbg: #12261a; --chg: #e3b341; --chgbg: #2a2410;
+      --ext: #b392f0; --extbg: #1c1630; --data: #2ea98f; --databg: #10221f; --gcp: #79a7ff; --gcpbg: #111c30;
+      --box: #18202c; --boxline: #33435c; --region: #121922;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0d1117; --panel: #151b23; --ink: #e6edf3; --muted: #8b98a8; --line: #2a3442; --soft: #1b2330;
+    --read: #6ea8fe; --write: #f0883e; --new: #3fb950; --newbg: #12261a; --chg: #e3b341; --chgbg: #2a2410;
+    --ext: #b392f0; --extbg: #1c1630; --data: #2ea98f; --databg: #10221f; --gcp: #79a7ff; --gcpbg: #111c30;
+    --box: #18202c; --boxline: #33435c; --region: #121922;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 16px 60px; }
+  header h1 { font-size: 28px; margin: 0 0 4px; letter-spacing: -.01em; }
+  header p { color: var(--muted); margin: 0; }
+  nav.toc { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 8px; }
+  nav.toc a { color: var(--ink); text-decoration: none; background: var(--panel); border: 1px solid var(--line); border-radius: 99px; padding: 5px 12px; font-size: 13px; }
+  nav.toc a:hover { border-color: var(--read); }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px; margin-top: 22px; }
+  h2 { font-size: 21px; margin: 0 0 6px; }
+  h3 { font-size: 16px; margin: 20px 0 8px; }
+  .lead { color: var(--muted); margin: 0 0 14px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+  .legend i { display: inline-block; width: 22px; height: 10px; border-radius: 3px; vertical-align: 0; margin-right: 6px; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .04em; padding: 1px 7px; border-radius: 99px; }
+  .tag.new { background: var(--newbg); color: var(--new); border: 1px solid var(--new); }
+  .tag.chg { background: var(--chgbg); color: var(--chg); border: 1px solid var(--chg); }
+  .tag.done { background: var(--soft); color: var(--muted); border: 1px solid var(--line); }
+  .diagram { width: 100%; overflow-x: auto; background: var(--region); border: 1px solid var(--line); border-radius: 12px; padding: 8px; }
+  .diagram svg { display: block; width: 100%; min-width: 760px; height: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 6px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; font-weight: 650; }
+  td code, p code, li code { font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--soft); padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--soft); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; overflow-x: auto; font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .card { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: var(--bg); }
+  .card h4 { margin: 0 0 6px; font-size: 14px; }
+  .card p, .card ul { margin: 0; font-size: 14px; color: var(--muted); }
+  .card ul { padding-left: 18px; }
+  ol.steps { padding-left: 20px; } ol.steps li { margin: 6px 0 14px; }
+  .note { border-left: 3px solid var(--chg); background: var(--chgbg); padding: 10px 14px; border-radius: 0 10px 10px 0; font-size: 14px; margin: 12px 0; }
+  .timeline { display: grid; grid-template-columns: repeat(9, 1fr); gap: 6px; margin: 10px 0 4px; }
+  .ms { border: 1px solid var(--line); border-radius: 10px; padding: 8px; font-size: 12px; background: var(--bg); }
+  .ms b { display: block; font-size: 13px; color: var(--new); }
+  @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } .timeline { grid-template-columns: repeat(3, 1fr); } }
+
+  /* SVG */
+  svg text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: var(--ink); }
+  .bx { fill: var(--box); stroke: var(--boxline); stroke-width: 1.3; }
+  .bx.ext { fill: var(--extbg); stroke: var(--ext); stroke-dasharray: 5 4; }
+  .bx.data { fill: var(--databg); stroke: var(--data); }
+  .bx.new { fill: var(--newbg); stroke: var(--new); stroke-width: 2; }
+  .bx.chg { stroke: var(--chg); stroke-width: 2; }
+  .bx.gcp { fill: var(--gcpbg); stroke: var(--gcp); }
+  .bx.sub { fill: var(--soft); stroke: var(--boxline); }
+  .rg { fill: none; stroke: var(--boxline); stroke-dasharray: 7 6; stroke-width: 1.4; }
+  .rg.gcp { stroke: var(--gcp); }
+  .t { font-size: 14px; font-weight: 650; }
+  .s { font-size: 11.5px; fill: var(--muted); }
+  .xs { font-size: 10.5px; fill: var(--muted); }
+  .lbl { font-size: 11px; font-weight: 700; letter-spacing: .07em; fill: var(--muted); }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .ar { fill: none; stroke-width: 1.8; }
+  .ar.read { stroke: var(--read); }
+  .ar.write { stroke: var(--write); stroke-dasharray: 6 4; }
+  .ar.misc { stroke: var(--muted); stroke-dasharray: 3 4; }
+  .ar.gcp { stroke: var(--gcp); }
+  .pill-new { fill: var(--new); } .pill-chg { fill: var(--chg); }
+  .pilltext { font-size: 9.5px; font-weight: 800; fill: #fff; letter-spacing: .05em; }
+  .hd-read { fill: var(--read); } .hd-write { fill: var(--write); } .hd-misc { fill: var(--muted); } .hd-gcp { fill: var(--gcp); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>WikiBot: architecture v1 → v2</h1>
+    <p>COMP6231 Distributed Systems · v1 is built and running on kind · v2 makes the index fresh, self-updating and autoscaled (see <code>PRD-V2.md</code>)</p>
+  </header>
+  <nav class="toc">
+    <a href="#v1">1 · v1 (built)</a><a href="#v2">2 · v2 (target)</a><a href="#build">3 · What needs to be built</a><a href="#gcp">4 · Building it on GCP</a><a href="#cost">5 · Costs</a>
+  </nav>
+
+  <!-- ===================================================================== V1 -->
+  <section id="v1">
+    <h2>1 · v1: what runs today <span class="tag done">BUILT</span></h2>
+    <p class="lead">A question goes into a Redis queue. Any of several stateless LangGraph workers takes it, searches a 3-node sharded and replicated Qdrant cluster, asks an LLM, and saves a checkpoint after every step. The index is a 2023 download that never changes.</p>
+    <div class="diagram">
+      <svg viewBox="0 0 1000 520" role="img" aria-label="v1 architecture diagram">
+        <defs>
+          <marker id="m-read" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="hd-read"/></marker>
+          <marker id="m-misc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="hd-misc"/></marker>
+        </defs>
+        <!-- regions -->
+        <rect x="160" y="18" width="620" height="490" rx="18" class="rg"/>
+        <text x="178" y="40" class="lbl">KUBERNETES CLUSTER · kind locally · GKE in the cloud</text>
+        <text x="808" y="40" class="lbl">OUTSIDE THE CLUSTER</text>
+        <!-- arrows (under boxes) -->
+        <path d="M135,250 C155,250 160,250 178,250" class="ar read" marker-end="url(#m-read)"/>
+        <path d="M300,250 C315,250 315,250 330,250" class="ar read" marker-end="url(#m-read)"/>
+        <path d="M480,200 C505,200 505,110 528,110" class="ar read" marker-end="url(#m-read)"/>
+        <path d="M480,230 C505,230 505,190 528,190" class="ar read" marker-end="url(#m-read)"/>
+        <path d="M480,260 C505,260 505,270 528,270" class="ar read" marker-end="url(#m-read)"/>
+        <path d="M762,130 C790,130 790,110 808,110" class="ar read" marker-end="url(#m-read)"/>
+        <path d="M762,230 C790,230 790,262 808,262" class="ar read" marker-end="url(#m-read)"/>
+        <path d="M645,312 C645,340 600,350 600,372" class="ar read" marker-end="url(#m-read)"/>
+        <path d="M808,440 C790,440 790,430 772,430" class="ar misc" marker-end="url(#m-misc)"/>
+        <path d="M240,388 C240,368 340,368 360,352" class="ar misc" marker-end="url(#m-misc)"/>
+        <!-- client -->
+        <rect x="18" y="215" width="118" height="72" rx="12" class="bx ext"/>
+        <text x="32" y="240" class="t">Browser</text><text x="32" y="258" class="s">chat + dashboard</text><text x="32" y="274" class="xs">via port-forward</text>
+        <!-- gateway -->
+        <rect x="180" y="205" width="120" height="92" rx="12" class="bx"/>
+        <text x="194" y="230" class="t">Gateway</text><text x="194" y="248" class="s">POST /ask</text><text x="194" y="266" class="xs">1 · exact cache</text><text x="194" y="282" class="xs">2 · miss → enqueue</text>
+        <!-- redis -->
+        <rect x="330" y="150" width="150" height="200" rx="12" class="bx data"/>
+        <text x="344" y="175" class="t">Redis</text>
+        <rect x="344" y="188" width="122" height="30" rx="7" class="bx sub"/><text x="354" y="207" class="s mono">jobs (stream)</text>
+        <rect x="344" y="224" width="122" height="30" rx="7" class="bx sub"/><text x="354" y="243" class="s mono">cache:* (24 h)</text>
+        <rect x="344" y="260" width="122" height="30" rx="7" class="bx sub"/><text x="354" y="279" class="s mono">result:* worker:*</text>
+        <rect x="344" y="296" width="122" height="30" rx="7" class="bx sub"/><text x="354" y="315" class="s mono">events (stream)</text>
+        <text x="344" y="342" class="xs">1 replica · no persistence</text>
+        <!-- workers -->
+        <rect x="520" y="60" width="250" height="252" rx="14" class="bx sub"/>
+        <text x="534" y="82" class="lbl">AGENT WORKERS × 3</text>
+        <rect x="532" y="92" width="226" height="58" rx="10" class="bx"/><text x="546" y="114" class="t">worker</text><text x="546" y="132" class="xs">rewrite → search → check → answer</text>
+        <rect x="532" y="164" width="226" height="58" rx="10" class="bx"/><text x="546" y="186" class="t">worker</text><text x="546" y="204" class="xs">heartbeat 2 s · re-claim after 10 s</text>
+        <rect x="532" y="236" width="226" height="58" rx="10" class="bx"/><text x="546" y="258" class="t">worker</text><text x="546" y="276" class="xs">gte-small query embedding</text>
+        <!-- qdrant -->
+        <rect x="330" y="372" width="440" height="120" rx="14" class="bx sub"/>
+        <text x="344" y="394" class="lbl">QDRANT · 224k vectors · 6 shards × 2 copies</text>
+        <rect x="344" y="404" width="132" height="74" rx="10" class="bx data"/><text x="356" y="426" class="t">qdrant-0</text><text x="356" y="444" class="xs">S0 S1 S3 S4</text><text x="356" y="460" class="xs">Raft leader</text>
+        <rect x="484" y="404" width="132" height="74" rx="10" class="bx data"/><text x="496" y="426" class="t">qdrant-1</text><text x="496" y="444" class="xs">S0 S2 S3 S5</text>
+        <rect x="624" y="404" width="132" height="74" rx="10" class="bx data"/><text x="636" y="426" class="t">qdrant-2</text><text x="636" y="444" class="xs">S1 S2 S4 S5</text>
+        <!-- dashboard -->
+        <rect x="180" y="390" width="120" height="96" rx="12" class="bx"/>
+        <text x="194" y="414" class="t">Dashboard</text><text x="194" y="432" class="xs">reads events, k8s,</text><text x="194" y="446" class="xs">Qdrant, Postgres</text><text x="194" y="466" class="xs">kill mode · slow-mo</text>
+        <!-- externals -->
+        <rect x="808" y="60" width="176" height="100" rx="12" class="bx ext"/><text x="822" y="86" class="t">OpenRouter</text><text x="822" y="104" class="s">LLM (DeepSeek)</text><text x="822" y="122" class="xs">2 calls per question</text><text x="822" y="138" class="xs">≈ $0.0004 / question</text>
+        <rect x="808" y="212" width="176" height="100" rx="12" class="bx ext"/><text x="822" y="238" class="t">PostgreSQL</text><text x="822" y="256" class="s">Supabase (free)</text><text x="822" y="274" class="xs">LangGraph checkpoints</text><text x="822" y="290" class="xs">one per step, per job</text>
+        <rect x="808" y="392" width="176" height="96" rx="12" class="bx ext"/><text x="822" y="418" class="t">Hugging Face</text><text x="822" y="436" class="s">wiki_gte (Aug 2023)</text><text x="822" y="454" class="xs">one-time loader Job</text><text x="822" y="470" class="xs">frozen · already stale</text>
+      </svg>
+    </div>
+    <div class="legend"><span><i style="background:var(--read)"></i>question path</span><span><i style="background:var(--muted)"></i>one-off / monitoring</span><span><i style="border:1px dashed var(--ext)"></i>outside the cluster</span></div>
+    <h3>What v1 demonstrates</h3>
+    <table>
+      <tr><th>Feature</th><th>How</th><th>Limit of v1</th></tr>
+      <tr><td>Horizontal scaling</td><td>Stateless workers on one Redis consumer group</td><td>Scaled by hand</td></tr>
+      <tr><td>Fault tolerance</td><td>Heartbeats, re-claim after 10 s, resume from Postgres checkpoint, dead-letter queue</td><td>Jobs are short (≈5 s)</td></tr>
+      <tr><td>Data partitioning</td><td>6 shards over 3 pods</td><td>224k vectors would fit on one machine</td></tr>
+      <tr><td>Distributed caching</td><td>Exact-match answer cache in Redis</td><td>Paraphrases miss; only expires by TTL</td></tr>
+      <tr><td>Replication and consistency</td><td>2 copies per shard; benchmark on a scratch collection</td><td>Data never changes, so stale reads can't happen</td></tr>
+    </table>
+  </section>
+
+  <!-- ===================================================================== V2 -->
+  <section id="v2">
+    <h2>2 · v2: live Wikipedia <span class="tag new">TARGET</span></h2>
+    <p class="lead">The question path stays. A <b>write path</b> keeps Qdrant current: one weekly dump for the starting point, Wikipedia's change history to fill gaps, and the live edit stream. All three feed one queue, and autoscaled embedders apply the changes.</p>
+    <div class="diagram">
+      <svg viewBox="0 0 1000 740" role="img" aria-label="v2 architecture diagram">
+        <defs>
+          <marker id="n-read" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="hd-read"/></marker>
+          <marker id="n-write" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="hd-write"/></marker>
+          <marker id="n-misc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="hd-misc"/></marker>
+        </defs>
+        <rect x="150" y="18" width="640" height="706" rx="18" class="rg"/>
+        <text x="168" y="40" class="lbl">KUBERNETES CLUSTER</text>
+        <text x="810" y="40" class="lbl">OUTSIDE THE CLUSTER</text>
+        <text x="14" y="40" class="lbl">INPUTS</text>
+
+        <!-- read path arrows -->
+        <path d="M142,120 C155,120 158,140 170,140" class="ar read" marker-end="url(#n-read)"/>
+        <path d="M300,140 C315,140 315,130 330,130" class="ar read" marker-end="url(#n-read)"/>
+        <path d="M510,100 C525,100 525,80 540,80" class="ar read" marker-end="url(#n-read)"/>
+        <path d="M510,120 C525,120 525,150 540,150" class="ar read" marker-end="url(#n-read)"/>
+        <path d="M772,90 C795,90 795,92 810,92" class="ar read" marker-end="url(#n-read)"/>
+        <path d="M772,160 C795,160 795,232 810,232" class="ar read" marker-end="url(#n-read)"/>
+        <path d="M772,190 C820,190 800,470 772,470" class="ar read" marker-end="url(#n-read)"/>
+        <!-- write path arrows -->
+        <path d="M142,340 C155,340 158,300 170,300" class="ar write" marker-end="url(#n-write)"/>
+        <path d="M142,400 C155,400 158,400 170,400" class="ar write" marker-end="url(#n-write)"/>
+        <path d="M300,300 C318,300 318,224 330,224" class="ar write" marker-end="url(#n-write)"/>
+        <path d="M300,400 C322,400 322,232 330,232" class="ar write" marker-end="url(#n-write)"/>
+        <path d="M510,224 C525,224 525,290 540,290" class="ar write" marker-end="url(#n-write)"/>
+        <path d="M655,410 C655,425 620,430 620,442" class="ar write" marker-end="url(#n-write)"/>
+        <path d="M772,560 C792,560 792,606 808,606" class="ar misc" marker-end="url(#n-misc)"/>
+
+        <!-- inputs -->
+        <rect x="8" y="88" width="134" height="66" rx="12" class="bx ext"/><text x="20" y="112" class="t">Browser</text><text x="20" y="130" class="s">questions</text><text x="20" y="145" class="xs">+ test-wiki edits</text>
+        <rect x="8" y="250" width="134" height="200" rx="12" class="bx ext"/>
+        <text x="20" y="274" class="t">Wikimedia</text>
+        <text x="20" y="296" class="s">EventStreams</text><text x="20" y="310" class="xs">live · replay ≈7 d</text>
+        <text x="20" y="334" class="s">change history API</text><text x="20" y="348" class="xs">history 30 d</text>
+        <text x="20" y="372" class="s">weekly text dump</text><text x="20" y="386" class="xs">CirrusSearch · 573 MB</text>
+        <text x="20" y="410" class="s">cirrusdoc API</text><text x="20" y="424" class="xs">fetch 1 page</text>
+        <text x="20" y="440" class="xs">simplewiki + testwiki</text>
+
+        <!-- gateway -->
+        <rect x="170" y="86" width="130" height="110" rx="12" class="bx chg"/>
+        <rect x="246" y="76" width="58" height="16" rx="8" class="pill-chg"/><text x="275" y="88" class="pilltext" text-anchor="middle">CHANGED</text>
+        <text x="184" y="110" class="t">Gateway</text><text x="184" y="128" class="xs">L1 exact cache</text><text x="184" y="144" class="xs">L2 semantic cache</text><text x="184" y="160" class="xs">(similar questions)</text><text x="184" y="178" class="xs">+ gte-small</text>
+        <!-- stream reader -->
+        <rect x="170" y="262" width="130" height="80" rx="12" class="bx new"/>
+        <rect x="258" y="254" width="40" height="16" rx="8" class="pill-new"/><text x="278" y="266" class="pilltext" text-anchor="middle">NEW</text>
+        <text x="184" y="286" class="t">Stream reader</text><text x="184" y="304" class="xs">1 replica (singleton)</text><text x="184" y="319" class="xs">cursor → Postgres</text><text x="184" y="334" class="xs">recovery rule</text>
+        <!-- bulk loader -->
+        <rect x="170" y="364" width="130" height="72" rx="12" class="bx new"/>
+        <rect x="258" y="356" width="40" height="16" rx="8" class="pill-new"/><text x="278" y="368" class="pilltext" text-anchor="middle">NEW</text>
+        <text x="184" y="388" class="t">Bulk loader</text><text x="184" y="406" class="xs">Job · weekly dump</text><text x="184" y="421" class="xs">→ 50 pages / batch</text>
+
+        <!-- redis -->
+        <rect x="330" y="60" width="180" height="300" rx="12" class="bx data"/>
+        <text x="344" y="84" class="t">Redis 7.4</text>
+        <rect x="344" y="96" width="152" height="28" rx="7" class="bx sub"/><text x="354" y="114" class="s mono">jobs (stream)</text>
+        <rect x="344" y="130" width="152" height="28" rx="7" class="bx sub"/><text x="354" y="148" class="s mono">cache:* · result:*</text>
+        <rect x="344" y="164" width="152" height="28" rx="7" class="bx sub"/><text x="354" y="182" class="s mono">events (stream)</text>
+        <rect x="344" y="208" width="152" height="30" rx="7" class="bx new"/><text x="354" y="227" class="s mono">ingest (stream)</text>
+        <rect x="344" y="244" width="152" height="30" rx="7" class="bx new"/><text x="354" y="263" class="s mono">ingest:latest:*</text>
+        <rect x="344" y="280" width="152" height="30" rx="7" class="bx new"/><text x="354" y="299" class="s mono">ratelimit · deps</text>
+        <text x="344" y="340" class="xs">green rows = new keys</text>
+
+        <!-- workers -->
+        <rect x="540" y="56" width="232" height="148" rx="14" class="bx chg"/>
+        <rect x="694" y="48" width="74" height="16" rx="8" class="pill-chg"/><text x="731" y="60" class="pilltext" text-anchor="middle">+ KEDA</text>
+        <text x="554" y="78" class="lbl">AGENT WORKERS 1–8</text>
+        <rect x="552" y="88" width="208" height="48" rx="9" class="bx"/><text x="564" y="108" class="t">worker</text><text x="564" y="125" class="xs">queries shard key "simple"</text>
+        <rect x="552" y="144" width="208" height="48" rx="9" class="bx"/><text x="564" y="164" class="t">worker</text><text x="564" y="181" class="xs">autoscaled on queue lag</text>
+        <!-- embedders -->
+        <rect x="540" y="222" width="232" height="188" rx="14" class="bx new"/>
+        <rect x="726" y="214" width="40" height="16" rx="8" class="pill-new"/><text x="746" y="226" class="pilltext" text-anchor="middle">NEW</text>
+        <text x="554" y="244" class="lbl">EMBEDDERS 0–8 (KEDA)</text>
+        <rect x="552" y="254" width="208" height="70" rx="9" class="bx"/><text x="564" y="274" class="t">embedder</text><text x="564" y="291" class="xs">fetch page (rate-limited) →</text><text x="564" y="306" class="xs">chunk → gte-small → upsert</text><text x="564" y="319" class="xs">newer revision wins</text>
+        <rect x="552" y="330" width="208" height="70" rx="9" class="bx"/><text x="564" y="350" class="t">embedder</text><text x="564" y="367" class="xs">32–40 passages/s each</text><text x="564" y="382" class="xs">clears cached answers that</text><text x="564" y="395" class="xs">cite the changed page</text>
+
+        <!-- qdrant -->
+        <rect x="330" y="442" width="442" height="180" rx="14" class="bx sub"/>
+        <text x="344" y="464" class="lbl">QDRANT · wiki_live · int8 in RAM, vectors on disk</text>
+        <rect x="610" y="434" width="40" height="16" rx="8" class="pill-new"/><text x="630" y="446" class="pilltext" text-anchor="middle">NEW</text>
+        <rect x="344" y="474" width="134" height="84" rx="10" class="bx data"/><text x="356" y="496" class="t">qdrant-0</text><text x="356" y="514" class="xs">simple: 2 shards</text><text x="356" y="530" class="xs">test: 1 shard</text>
+        <rect x="486" y="474" width="134" height="84" rx="10" class="bx data"/><text x="498" y="496" class="t">qdrant-1</text><text x="498" y="514" class="xs">simple: 2 shards</text><text x="498" y="530" class="xs">test: 1 shard</text>
+        <rect x="628" y="474" width="134" height="84" rx="10" class="bx data"/><text x="640" y="496" class="t">qdrant-2</text><text x="640" y="514" class="xs">simple: 2 shards</text>
+        <text x="344" y="578" class="xs">shard keys: simple (3 shards) · test (1 shard) · 2 copies each → routed queries</text>
+        <text x="344" y="596" class="xs">+ answer_cache (semantic cache) · ~450–700k passages · 10 Gi/pod</text>
+        <text x="344" y="612" class="xs">optional: keep the 2023 index for a stale-vs-fresh demo</text>
+
+        <!-- platform row -->
+        <rect x="170" y="640" width="130" height="68" rx="12" class="bx chg"/>
+        <text x="184" y="662" class="t">Dashboard</text><text x="184" y="680" class="xs">+ write path, lag,</text><text x="184" y="694" class="xs">delay toggle</text>
+        <rect x="314" y="640" width="140" height="68" rx="12" class="bx new"/>
+        <text x="328" y="662" class="t">KEDA</text><text x="328" y="680" class="xs">Helm · scales workers</text><text x="328" y="694" class="xs">and embedders</text>
+        <rect x="468" y="640" width="150" height="68" rx="12" class="bx new"/>
+        <text x="482" y="662" class="t">chaos-agent</text><text x="482" y="680" class="xs">DaemonSet (opt-in)</text><text x="482" y="694" class="xs">tc netem +300 ms</text>
+        <rect x="632" y="640" width="140" height="68" rx="12" class="bx new"/>
+        <text x="646" y="662" class="t">pruner</text><text x="646" y="680" class="xs">CronJob · deletes old</text><text x="646" y="694" class="xs">checkpoints (≤500 MB)</text>
+
+        <!-- externals -->
+        <rect x="810" y="56" width="176" height="96" rx="12" class="bx ext"/><text x="824" y="80" class="t">OpenRouter</text><text x="824" y="98" class="s">LLM (A/B: v4-flash)</text><text x="824" y="116" class="xs">question path only</text><text x="824" y="132" class="xs">write path uses no LLM</text>
+        <rect x="810" y="178" width="176" height="96" rx="12" class="bx ext"/><text x="824" y="202" class="t">PostgreSQL</text><text x="824" y="220" class="s">Supabase</text><text x="824" y="238" class="xs">checkpoints (pruned)</text><text x="824" y="254" class="xs" style="fill:var(--new)">+ ingest_cursor</text>
+        <rect x="810" y="560" width="176" height="96" rx="12" class="bx new"/><text x="824" y="584" class="t">Snapshots</text><text x="824" y="602" class="s">folder (kind) · GCS (GKE)</text><text x="824" y="620" class="xs">restore in minutes,</text><text x="824" y="636" class="xs">no re-embedding</text>
+      </svg>
+    </div>
+    <div class="legend"><span><i style="background:var(--read)"></i>question path</span><span><i style="background:var(--write)"></i>write path (new)</span><span><i style="background:var(--new)"></i><span class="tag new">NEW</span> component</span><span><i style="background:var(--chg)"></i><span class="tag chg">CHANGED</span></span></div>
+
+    <h3>How the write path never misses an edit</h3>
+    <div class="grid2">
+      <div class="card"><h4>Recovery rule (stream reader, at start-up)</h4>
+        <ul><li>Cursor &lt; 7 days old → replay the live stream from the cursor.</li>
+            <li>7–30 days → list changed pages from the 30-day history API, then go live.</li>
+            <li>More than 30 days, or no index → load the weekly dump (≤ 7 days old), then use the history API from the dump date.</li>
+            <li>The dump is always inside both windows, so there is never a gap: snapshot + log replay.</li></ul></div>
+      <div class="card"><h4>Idempotent page update (embedder)</h4>
+        <ul><li>Skip if the stored revision ≥ the message's revision (duplicates, out-of-order events).</li>
+            <li>Upsert new chunks first, <b>then</b> delete older chunks: readers never see a missing page.</li>
+            <li>Point id = <code>uuid5(wiki:page_id:chunk_no)</code>: re-processing overwrites, never duplicates.</li>
+            <li>A burst of edits to one page: only the newest revision is embedded.</li></ul></div>
+    </div>
+
+    <h3>What each feature becomes</h3>
+    <table>
+      <tr><th>Feature</th><th>v2</th></tr>
+      <tr><td>Horizontal scaling</td><td>KEDA scales workers <i>and</i> embedders on queue lag. The bulk load is a distributed batch job (6–8 embedders ≈ 30–60 min; one alone ≈ 3–6 h).</td></tr>
+      <tr><td>Fault tolerance</td><td>Same claim/heartbeat protocol for embedders. Cursor-based stream recovery. Spot nodes on GKE really do get reclaimed.</td></tr>
+      <tr><td>Data partitioning</td><td>User-defined shard keys (<code>simple</code>, <code>test</code>, later one per language). Queries are routed to their key's shards.</td></tr>
+      <tr><td>Distributed caching</td><td>L1 exact + L2 semantic (similar questions). Cached answers are cleared when a page they cite is edited.</td></tr>
+      <tr><td>Replication and consistency</td><td>Real reads racing real writes. <code>netem</code> delay on one node makes stale reads reproducible, measured per consistency level.</td></tr>
+    </table>
+  </section>
+
+  <!-- ===================================================================== BUILD -->
+  <section id="build">
+    <h2>3 · What needs to be built</h2>
+    <p class="lead">Milestones continue from v1 (M0–M8). M9–M12 deliver the core story (fresh + live). M13–M15 strengthen scaling, caching and consistency. M16 is the cloud run.</p>
+    <div class="timeline">
+      <div class="ms"><b>M9</b>Dump → passages, <code>wiki_live</code></div>
+      <div class="ms"><b>M10</b>Ingest queue, embedders, bulk load</div>
+      <div class="ms"><b>M11</b>Stream reader + recovery</div>
+      <div class="ms"><b>M12</b>Dashboard write path</div>
+      <div class="ms"><b>M13</b>KEDA autoscaling</div>
+      <div class="ms"><b>M14</b>Semantic cache + invalidation</div>
+      <div class="ms"><b>M15</b>Consistency experiment</div>
+      <div class="ms"><b>M16</b>GKE (Terraform, Spot, snapshots)</div>
+      <div class="ms"><b>M17</b>LLM A/B, cleanup, docs</div>
+    </div>
+    <table>
+      <tr><th>Component</th><th>Kind</th><th></th><th>What it does</th><th>Milestone</th></tr>
+      <tr><td>Collection <code>wiki_live</code></td><td>Qdrant</td><td><span class="tag new">NEW</span></td><td>Custom shard keys, 2 copies, int8 in RAM, vectors on disk, payload index on page_id and rev_id</td><td>M9</td></tr>
+      <tr><td>Dump parser + chunker</td><td>Python module</td><td><span class="tag new">NEW</span></td><td>CirrusSearch JSON → passages (≈200 words, "Title: … Content:" prefix), skips redirects</td><td>M9</td></tr>
+      <tr><td><code>ingest</code> stream + group <code>embedders</code></td><td>Redis</td><td><span class="tag new">NEW</span></td><td>One queue for dump, catch-up and live messages</td><td>M10</td></tr>
+      <tr><td>embedder</td><td>Deployment</td><td><span class="tag new">NEW</span></td><td>Claim/heartbeat/re-claim like workers; idempotent page update; cache invalidation</td><td>M10</td></tr>
+      <tr><td>bulk-loader</td><td>Job</td><td><span class="tag new">NEW</span></td><td>Streams the weekly dump into <code>ingest</code>; progress events; snapshot at the end</td><td>M10</td></tr>
+      <tr><td>Shared rate limiter</td><td>Redis + library</td><td><span class="tag new">NEW</span></td><td>Token bucket shared by all embedders for the Wikipedia API (plus <code>maxlag</code>)</td><td>M10</td></tr>
+      <tr><td>workers</td><td>Deployment</td><td><span class="tag chg">CHANGED</span></td><td>Search <code>wiki_live</code> with shard key; cite revision date</td><td>M10</td></tr>
+      <tr><td>stream-reader</td><td>Deployment (1, Recreate)</td><td><span class="tag new">NEW</span></td><td>EventStreams → <code>ingest</code>; cursor in Postgres; recovery rule</td><td>M11</td></tr>
+      <tr><td><code>ingest_cursor</code> table</td><td>Postgres</td><td><span class="tag new">NEW</span></td><td>Durable stream position (Redis is not persisted)</td><td>M11</td></tr>
+      <tr><td>Dashboard</td><td>Deployment</td><td><span class="tag chg">CHANGED</span></td><td>Write-path flow, freshness lag, backlog, edits ticker, bulk-load panel, reader as a kill target</td><td>M12</td></tr>
+      <tr><td>KEDA + ScaledObjects</td><td>Helm + manifests</td><td><span class="tag new">NEW</span></td><td>Workers 1–8, embedders 0–8, on consumer-group lag</td><td>M13</td></tr>
+      <tr><td>L2 semantic cache</td><td>Gateway + Qdrant <code>answer_cache</code></td><td><span class="tag new">NEW</span></td><td>Similar-question hits (threshold ≈0.95, tuned); <code>cachedeps:{page}</code> for invalidation</td><td>M14</td></tr>
+      <tr><td>chaos-agent</td><td>DaemonSet (opt-in)</td><td><span class="tag new">NEW</span></td><td><code>tc netem</code> delay per node, toggled from the kill bar</td><td>M15</td></tr>
+      <tr><td><code>consistency-probe</code></td><td>Tool</td><td><span class="tag new">NEW</span></td><td>Write-then-read races per consistency level → stale-read rate and latency</td><td>M15</td></tr>
+      <tr><td>Terraform + <code>gke-up</code>/<code>gke-down</code></td><td>Infra</td><td><span class="tag new">NEW</span></td><td>Cluster, 2 node pools, registry, bucket, IAM, budget; snapshot to and from GCS</td><td>M16</td></tr>
+      <tr><td>checkpoint-pruner</td><td>CronJob</td><td><span class="tag new">NEW</span></td><td>Deletes checkpoints of jobs finished more than 24 h ago</td><td>M17</td></tr>
+      <tr><td>LLM A/B script</td><td>Tool</td><td><span class="tag new">NEW</span></td><td>20 fixed questions, <code>deepseek-chat</code> vs <code>deepseek-v4-flash</code></td><td>M17</td></tr>
+    </table>
+  </section>
+
+  <!-- ===================================================================== GCP -->
+  <section id="gcp">
+    <h2>4 · Building it on Google Cloud</h2>
+    <p class="lead">The same Kustomize base and Helm values as kind. Only the overlay (image names, storage class), two node pools, and the GCP resources around the cluster differ. Everything is created by Terraform and removed with one command.</p>
+    <div class="diagram">
+      <svg viewBox="0 0 1000 600" role="img" aria-label="GCP deployment diagram">
+        <defs>
+          <marker id="g-gcp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="hd-gcp"/></marker>
+          <marker id="g-misc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="hd-misc"/></marker>
+        </defs>
+        <!-- laptop -->
+        <rect x="14" y="40" width="150" height="190" rx="12" class="bx"/>
+        <text x="28" y="64" class="t">Your laptop</text>
+        <text x="28" y="88" class="s mono">terraform apply</text><text x="28" y="104" class="xs">creates everything →</text>
+        <text x="28" y="128" class="s mono">docker buildx</text><text x="28" y="144" class="xs">amd64 image → registry</text>
+        <text x="28" y="168" class="s mono">kubectl / helm</text><text x="28" y="184" class="xs">deploy, port-forward</text>
+        <text x="28" y="208" class="s mono">make gke-down</text><text x="28" y="222" class="xs">snapshot → destroy</text>
+        <!-- project -->
+        <rect x="186" y="18" width="604" height="566" rx="18" class="rg gcp"/>
+        <text x="204" y="40" class="lbl" style="fill:var(--gcp)">GCP PROJECT · us-central1</text>
+        <rect x="204" y="56" width="168" height="64" rx="10" class="bx gcp"/><text x="216" y="80" class="t">Artifact Registry</text><text x="216" y="98" class="xs">wikibot:v2 (amd64)</text><text x="216" y="112" class="xs">pulled by nodes</text>
+        <rect x="204" y="134" width="168" height="64" rx="10" class="bx gcp"/><text x="216" y="158" class="t">Cloud Storage</text><text x="216" y="176" class="xs">Qdrant snapshots</text><text x="216" y="190" class="xs">delete after 30 days</text>
+        <rect x="204" y="212" width="168" height="64" rx="10" class="bx gcp"/><text x="216" y="236" class="t">IAM</text><text x="216" y="254" class="xs">Workload Identity:</text><text x="216" y="268" class="xs">snapshot job → bucket</text>
+        <rect x="204" y="290" width="168" height="64" rx="10" class="bx gcp"/><text x="216" y="314" class="t">Billing budget</text><text x="216" y="332" class="xs">alerts at $50 / $100</text>
+        <rect x="204" y="368" width="168" height="64" rx="10" class="bx gcp"/><text x="216" y="392" class="t">Logging · Monitoring</text><text x="216" y="410" class="xs">default GKE integration</text>
+        <!-- cluster -->
+        <rect x="392" y="56" width="384" height="514" rx="14" class="bx"/>
+        <text x="406" y="80" class="t">GKE Standard · zonal · us-central1-a</text>
+        <text x="406" y="97" class="xs">fee covered by the $74.40/month GKE free credit</text>
+        <!-- data pool -->
+        <rect x="406" y="110" width="356" height="252" rx="12" class="bx sub"/>
+        <text x="418" y="130" class="lbl">NODE POOL "data" · 3× e2-standard-2 · on-demand</text>
+        <rect x="418" y="140" width="108" height="210" rx="9" class="bx"/><text x="428" y="160" class="s mono">node 1</text>
+        <text x="428" y="182" class="xs">qdrant-0 + disk</text><text x="428" y="200" class="xs">redis</text><text x="428" y="218" class="xs">gateway</text><text x="428" y="236" class="xs">chaos-agent*</text>
+        <rect x="532" y="140" width="108" height="210" rx="9" class="bx"/><text x="542" y="160" class="s mono">node 2</text>
+        <text x="542" y="182" class="xs">qdrant-1 + disk</text><text x="542" y="200" class="xs">dashboard</text><text x="542" y="218" class="xs">KEDA operator</text><text x="542" y="236" class="xs">chaos-agent*</text>
+        <rect x="646" y="140" width="108" height="210" rx="9" class="bx"/><text x="656" y="160" class="s mono">node 3</text>
+        <text x="656" y="182" class="xs">qdrant-2 + disk</text><text x="656" y="200" class="xs">stream-reader</text><text x="656" y="218" class="xs">pruner (CronJob)</text><text x="656" y="236" class="xs">chaos-agent*</text>
+        <text x="428" y="284" class="xs">One Qdrant pod per node (anti-affinity),</text><text x="428" y="300" class="xs">each with a 10 Gi persistent disk.</text><text x="428" y="316" class="xs">Never Spot: the stateful parts stay put.</text><text x="428" y="340" class="xs">* opt-in, with CHAOS_TOKEN</text>
+        <!-- spot pool -->
+        <rect x="406" y="376" width="356" height="180" rx="12" class="bx new"/>
+        <text x="418" y="396" class="lbl" style="fill:var(--new)">NODE POOL "spot" · 0–4× e2-standard-2 · Spot</text>
+        <text x="418" y="414" class="xs">autoscaler adds nodes for KEDA's pods · tainted spot=true</text>
+        <rect x="418" y="424" width="164" height="118" rx="9" class="bx"/><text x="430" y="446" class="t">workers</text><text x="430" y="464" class="xs">KEDA 1–8</text><text x="430" y="480" class="xs">tolerate the spot taint</text><text x="430" y="496" class="xs">re-claimed jobs resume</text><text x="430" y="512" class="xs">after a Spot preemption</text>
+        <rect x="590" y="424" width="164" height="118" rx="9" class="bx"/><text x="602" y="446" class="t">embedders</text><text x="602" y="464" class="xs">KEDA 0–8</text><text x="602" y="480" class="xs">bulk load + live edits</text><text x="602" y="496" class="xs">scale to 0 when idle</text>
+        <!-- externals -->
+        <text x="810" y="40" class="lbl">EXTERNAL</text>
+        <rect x="810" y="56" width="176" height="74" rx="10" class="bx ext"/><text x="822" y="80" class="t">Supabase</text><text x="822" y="98" class="xs">checkpoints, cursor</text><text x="822" y="114" class="xs">session pooler :5432</text>
+        <rect x="810" y="144" width="176" height="74" rx="10" class="bx ext"/><text x="822" y="168" class="t">OpenRouter</text><text x="822" y="186" class="xs">LLM API</text><text x="822" y="202" class="xs">credit limit on key</text>
+        <rect x="810" y="232" width="176" height="74" rx="10" class="bx ext"/><text x="822" y="256" class="t">Wikimedia</text><text x="822" y="274" class="xs">dumps, API, EventStreams</text><text x="822" y="290" class="xs">User-Agent + rate limit</text>
+        <text x="822" y="350" class="xs">Nodes have public IPs:</text><text x="822" y="366" class="xs">outbound needs no Cloud NAT.</text><text x="822" y="390" class="xs">Dashboard via kubectl</text><text x="822" y="406" class="xs">port-forward (free); a load</text><text x="822" y="422" class="xs">balancer is optional.</text>
+        <!-- arrows -->
+        <path d="M164,92 C180,92 186,88 204,88" class="ar gcp" marker-end="url(#g-gcp)"/>
+        <path d="M164,180 C186,180 186,460 220,460 L392,460" class="ar gcp" marker-end="url(#g-gcp)"/>
+        <path d="M372,88 C385,88 385,140 406,140" class="ar misc" marker-end="url(#g-misc)"/>
+        <path d="M372,166 C385,166 385,200 406,200" class="ar misc" marker-end="url(#g-misc)"/>
+        <path d="M776,150 C795,150 795,93 810,93" class="ar misc" marker-end="url(#g-misc)"/>
+        <path d="M776,450 C798,450 798,181 810,181" class="ar misc" marker-end="url(#g-misc)"/>
+        <path d="M776,480 C805,480 805,269 810,269" class="ar misc" marker-end="url(#g-misc)"/>
+      </svg>
+    </div>
+
+    <h3>Step by step</h3>
+    <ol class="steps">
+      <li><b>Account and guard rails.</b> Start the $300 / 90-day free trial no more than 90 days before the demo. Create the budget alerts first. During the trial, Compute Engine is limited to <b>8 vCPUs at once</b>: the data pool uses 6, so cap the Spot pool at 1 node, or upgrade to paid billing (the remaining credit is kept).</li>
+      <li><b>Enable the APIs</b> (Terraform can do this too):
+<pre>gcloud services enable container.googleapis.com artifactregistry.googleapis.com \
+  storage.googleapis.com iam.googleapis.com billingbudgets.googleapis.com</pre></li>
+      <li><b>Terraform</b> (<code>infra/terraform</code>), resources:
+        <table>
+          <tr><th>Resource</th><th>Settings</th></tr>
+          <tr><td><code>google_container_cluster</code></td><td>Zonal (<code>us-central1-a</code>), <code>remove_default_node_pool</code>, Workload Identity on, regular release channel</td></tr>
+          <tr><td><code>google_container_node_pool</code> "data"</td><td>3× e2-standard-2, on-demand, pd-balanced boot disks</td></tr>
+          <tr><td><code>google_container_node_pool</code> "spot"</td><td><code>spot = true</code>, autoscaling 0–4 (trial: max 1), taint <code>spot=true:NoSchedule</code>, label <code>pool=spot</code></td></tr>
+          <tr><td><code>google_artifact_registry_repository</code></td><td>Docker format, same region</td></tr>
+          <tr><td><code>google_storage_bucket</code></td><td>Snapshots; uniform access; lifecycle rule deletes objects older than 30 days</td></tr>
+          <tr><td><code>google_service_account</code> + IAM bindings</td><td>Bucket write access, bound to the snapshot job's Kubernetes ServiceAccount through Workload Identity (no key files)</td></tr>
+          <tr><td><code>google_billing_budget</code></td><td>Thresholds at $50 and $100, email alerts</td></tr>
+        </table>
+<pre>cd infra/terraform
+terraform init
+terraform apply -var project=PROJECT_ID -var region=us-central1 -var zone=us-central1-a
+gcloud container clusters get-credentials wikibot --zone us-central1-a</pre></li>
+      <li><b>Build and push the image for amd64.</b> GKE nodes are x86; your Mac is arm64:
+<pre>make build-multiarch IMAGE=us-central1-docker.pkg.dev/PROJECT_ID/wikibot/wikibot:v2</pre></li>
+      <li><b>Deploy:</b> the same commands as kind, pointing at the GKE overlay:
+<pre>make secrets                                                   # .env → Secret (same as local)
+make qdrant QDRANT_VALUES_ENV=infra/helm/qdrant-values-gke.yaml  # storage class standard-rwo
+helm install keda kedacore/keda -n keda --create-namespace
+kubectl apply -k infra/k8s/overlays/gke                        # + chaos component only with CHAOS_TOKEN</pre>
+        Workers and embedders carry a toleration for the spot taint and prefer Spot nodes. On kind there is no taint, so the same manifest works unchanged.</li>
+      <li><b>Data:</b> restore the snapshot made locally (minutes, no cloud CPU), then let the reader catch up from the snapshot date:
+<pre>make restore-snapshot SNAPSHOT=gs://BUCKET/wiki_live/2026-11-20   # to build (M16)
+make port-forward                                                # dashboard on :8080</pre>
+        Alternative: run the bulk load on the Spot pool (1–2 h of Spot nodes, under $1).</li>
+      <li><b>Tear down after each session</b>, which is where the money is saved:
+<pre>make gke-down     # to build (M16): snapshot → GCS, save cursor, terraform destroy</pre>
+        Only the bucket and the registry remain (cents per month). <code>make gke-up</code> does steps 3–6 in one go.</li>
+    </ol>
+
+    <h3>Pitfalls</h3>
+    <div class="grid2">
+      <div class="card"><h4>Image architecture</h4><p>An arm64 image from the Mac will not start on GKE nodes ("exec format error"). Always use <code>build-multiarch</code> for the cloud.</p></div>
+      <div class="card"><h4>Disks are zonal</h4><p>Qdrant's persistent disks live in one zone. A zonal cluster keeps everything in that zone; a regional cluster would cost the management fee and need regional disks.</p></div>
+      <div class="card"><h4>Spot is for stateless pods only</h4><p>Qdrant and Redis stay on the on-demand pool. Workers and embedders tolerate preemption because jobs are re-claimed and resumed. That is the fault-tolerance demo.</p></div>
+      <div class="card"><h4>No private nodes</h4><p>Private nodes need Cloud NAT (≈$30+/month) to reach Supabase, OpenRouter and Wikimedia. Public nodes with no inbound Services avoid it. The dashboard stays behind <code>port-forward</code>.</p></div>
+      <div class="card"><h4>Kill mode in the cloud</h4><p>Only with the chaos component <i>and</i> <code>CHAOS_TOKEN</code> set. The privileged chaos-agent needs GKE Standard (not Autopilot).</p></div>
+      <div class="card"><h4>Quotas</h4><p>Check the CPU and SSD quotas for us-central1 before the demo week; quota requests can take time to be approved.</p></div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== COST -->
+  <section id="cost">
+    <h2>5 · Costs</h2>
+    <p class="lead">Machine prices are from third-party trackers (consistent with each other), so check them in the GCP calculator. LLM prices are live from OpenRouter's API (2026-11-13).</p>
+    <div class="grid2">
+      <div>
+        <table>
+          <tr><th>Cloud item</th><th>24/7 per month</th></tr>
+          <tr><td>Data pool, 3× e2-standard-2 (~$0.067/h)</td><td>~$147</td></tr>
+          <tr><td>Spot pool, average 1–2 nodes (~$0.03/h)</td><td>~$25–50</td></tr>
+          <tr><td>GKE fee ($0.10/h)</td><td>$0 (free credit)</td></tr>
+          <tr><td>Disks ~40 GB, bucket, registry</td><td>~$5–6</td></tr>
+          <tr><td><b>Total</b></td><td><b>~$180–220 (~$6–7/day)</b></td></tr>
+        </table>
+      </div>
+      <div>
+        <table>
+          <tr><th>Realistic usage</th><th>Cost</th></tr>
+          <tr><td>One 8-hour session, then <code>gke-down</code></td><td>~$2–2.50</td></tr>
+          <tr><td>2 weeks of evenings + 3 days up before the demo</td><td>~$50–60</td></tr>
+          <tr><td>LLM, 10k questions on <code>deepseek-chat</code> / <code>v4-flash</code></td><td>~$4 / ~$1.30</td></tr>
+          <tr><td>Write path (embeddings on our own CPUs)</td><td>$0 in API fees</td></tr>
+          <tr><td><b>Against the $300 trial credit</b></td><td><b>≤ 20 %</b></td></tr>
+        </table>
+      </div>
+    </div>
+    <p class="note">Going multilingual (one shard key per language, multilingual embedding model) moves the data pool to e2-highmem-2 (16 GB, ~$0.090/h): about +$50/month at 24/7. Kept as a stretch goal.</p>
+  </section>
+</div>
+</body>
+</html>

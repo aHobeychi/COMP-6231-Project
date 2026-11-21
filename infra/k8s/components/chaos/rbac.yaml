@@ -1,0 +1,48 @@
+# Extra rights for kill mode, on top of the dashboard's read-only access:
+# delete pods in the wikibot namespace, and cordon/uncordon nodes.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: dashboard-chaos
+  namespace: wikibot
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: dashboard-chaos
+  namespace: wikibot
+subjects:
+  - kind: ServiceAccount
+    name: dashboard
+    namespace: wikibot
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: dashboard-chaos
+---
+# Cordon = patch spec.unschedulable. Nodes are cluster-scoped.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: wikibot-dashboard-chaos-nodes
+rules:
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: wikibot-dashboard-chaos-nodes
+subjects:
+  - kind: ServiceAccount
+    name: dashboard
+    namespace: wikibot
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: wikibot-dashboard-chaos-nodes

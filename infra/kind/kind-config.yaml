@@ -1,0 +1,18 @@
+# Local stand-in for the GKE zonal cluster: 1 control plane + 3 worker nodes
+# (GKE: 3 x e2-standard-2). The control plane is tainted, so app pods only land
+# on the 3 workers, as on GKE.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: wikibot
+containerdConfigPatches:
+  # Lets nodes pull from the local registry (localhost:5001), our stand-in for
+  # Artifact Registry. Compare with https://kind.sigs.k8s.io/docs/user/local-registry/
+  # if your kind version changes this recipe.
+  - |-
+    [plugins."io.containerd.grpc.v1.cri".registry]
+      config_path = "/etc/containerd/certs.d"
+nodes:
+  - role: control-plane
+  - role: worker
+  - role: worker
+  - role: worker

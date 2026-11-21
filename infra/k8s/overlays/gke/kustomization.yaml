@@ -1,0 +1,10 @@
+# GKE overlay (filled in at the cloud step). Replace REGION/PROJECT once
+# Terraform has created the Artifact Registry repository.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+images:
+  - name: wikibot
+    newName: REGION-docker.pkg.dev/PROJECT/wikibot/wikibot
+    newTag: v1

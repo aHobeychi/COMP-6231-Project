@@ -1,0 +1,3 @@
+# kind: default local-path provisioner
+persistence:
+  storageClassName: standard

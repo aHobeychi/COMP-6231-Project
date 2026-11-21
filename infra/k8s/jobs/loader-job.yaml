@@ -1,0 +1,53 @@
+# Cache for the downloaded dataset file, so reruns skip the 935 MB download.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: dataset-cache
+  namespace: wikibot
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 3Gi
+---
+# One-off, safe to rerun: deterministic point ids, and skips if already complete.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: loader
+  namespace: wikibot
+  labels: { app: loader, app.kubernetes.io/part-of: wikibot }
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels: { app: loader, app.kubernetes.io/part-of: wikibot }
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: loader
+          image: wikibot
+          imagePullPolicy: Always
+          command: ["python", "-m", "wikibot.loader"]
+          envFrom:
+            - configMapRef: { name: app-config }
+            - secretRef: { name: app-secrets }
+          env:
+            - name: POD_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - name: NODE_NAME
+              valueFrom: { fieldRef: { fieldPath: spec.nodeName } }
+            - name: DATA_DIR
+              value: /data
+            - name: LOAD_LIMIT
+              value: "0"   # 0 = full file; e.g. "20000" for a quick dev load
+          volumeMounts:
+            - { name: data, mountPath: /data }
+          resources:
+            requests: { cpu: 500m, memory: 1Gi }
+            limits: { memory: 2Gi }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: dataset-cache }

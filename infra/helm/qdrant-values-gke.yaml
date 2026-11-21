@@ -1,0 +1,3 @@
+# GKE: balanced persistent disk
+persistence:
+  storageClassName: standard-rwo
