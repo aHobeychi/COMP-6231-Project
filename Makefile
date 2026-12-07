@@ -87,7 +87,7 @@ dev: build ## rebuild image and roll app pods onto it (inner dev loop)
 	@# New tag (new commit): apply rolls the pods. Same tag (e.g. sha-dirty rebuilt): restart them.
 	@if [ "$$($(K) get deploy/worker -o jsonpath='{.spec.template.spec.containers[0].image}')" = "$(IMAGE)" ]; then \
 	   $(K) rollout restart deploy/worker deploy/gateway deploy/dashboard deploy/toolbox; \
-	 else $(MAKE) -s apply TAG=$(TAG); fi
+	 else $(call render,$(OVERLAY)) | kubectl apply -f -; fi
 
 port-forward: ## dashboard on http://localhost:8080 (gateway API on :8000)
 	@echo "dashboard: http://localhost:8080   gateway: http://localhost:8000   (auto-reconnects; Ctrl-C to stop)"
