@@ -1,10 +1,10 @@
-# GKE overlay (filled in at the cloud step). Replace REGION/PROJECT once
-# Terraform has created the Artifact Registry repository.
+# GKE overlay. Image lives in the Artifact Registry repo created by Terraform
+# (`terraform -chdir=infra/terraform output -raw image_repo`).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ../../base
 images:
   - name: wikibot
-    newName: REGION-docker.pkg.dev/PROJECT/wikibot/wikibot
+    newName: us-east1-docker.pkg.dev/comp-6231-project/wikibot/wikibot
     newTag: v1   # placeholder: make apply/deploy/load set the tag to the git SHA (TAG)
