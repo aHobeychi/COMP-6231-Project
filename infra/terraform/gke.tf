@@ -1,8 +1,7 @@
 # Zonal GKE cluster with one node pool of 3 x e2-standard-2 (T3).
 # No LoadBalancer or ingress: everything is reached with `kubectl port-forward`.
 
-# Dedicated node identity with only what the nodes need. Without
-# artifactregistry.reader the pods fail with ImagePullBackOff.
+# Dedicated node identity with only what the nodes need.
 resource "google_service_account" "gke_nodes" {
   project      = var.project_id
   account_id   = "gke-nodes"
@@ -11,16 +10,22 @@ resource "google_service_account" "gke_nodes" {
   depends_on = [google_project_service.apis]
 }
 
-resource "google_project_iam_member" "gke_nodes" {
-  for_each = toset([
-    "roles/artifactregistry.reader",
-    "roles/logging.logWriter",
-    "roles/monitoring.metricWriter",
-  ])
-
+# GKE's predefined role for node service accounts: logs, metrics and metric
+# metadata, so the node agents don't report missing permissions.
+resource "google_project_iam_member" "gke_nodes_default" {
   project = var.project_id
-  role    = each.value
+  role    = "roles/container.defaultNodeServiceAccount"
   member  = "serviceAccount:${google_service_account.gke_nodes.email}"
+}
+
+# Pull images from our repository only (not every repository in the project).
+# Without it the pods fail with ImagePullBackOff.
+resource "google_artifact_registry_repository_iam_member" "gke_nodes_pull" {
+  project    = var.project_id
+  location   = google_artifact_registry_repository.wikibot.location
+  repository = google_artifact_registry_repository.wikibot.name
+  role       = "roles/artifactregistry.reader"
+  member     = "serviceAccount:${google_service_account.gke_nodes.email}"
 }
 
 resource "google_container_cluster" "wikibot" {
@@ -28,14 +33,41 @@ resource "google_container_cluster" "wikibot" {
   name     = var.cluster_name
   location = var.zone # zonal: one control plane, covered by GKE's free tier for one zonal cluster
 
-  # No initial_node_count / node_config: on current GKE versions the cluster is
-  # created without a default node pool. The only pool is managed separately
-  # below, so it can be resized to 0 (pause) without touching the cluster.
+  # No initial_node_count / node_config: the cluster is created without a
+  # default node pool. The provider documents this only for GKE
+  # 1.36.4-gke.1469000+, so require 1.36: if the zone's no-channel default is
+  # older, apply fails with a clear version error instead of a half-made cluster
+  # (check first: `gcloud container get-server-config --zone us-east1-b`).
+  min_master_version = var.min_master_version
 
-  # No release channel, so node auto-upgrade can be switched off: a surge
-  # upgrade adds a 4th node and would hit the 8-core trial limit mid-demo.
+  # No release channel, so node auto-upgrade can be switched off: a node
+  # upgrade during the demo would restart Qdrant and worker pods.
   release_channel {
     channel = "UNSPECIFIED"
+  }
+
+  # The control plane still upgrades itself; on a zonal cluster that means
+  # minutes without an API server (port-forward, dashboard watches and
+  # `kubectl scale` all stop). Allow it only at weekends (UTC), and never
+  # inside the demo freeze windows.
+  maintenance_policy {
+    recurring_window {
+      start_time = "2026-01-03T06:00:00Z"
+      end_time   = "2026-01-03T18:00:00Z"
+      recurrence = "FREQ=WEEKLY;BYDAY=SA,SU"
+    }
+
+    dynamic "maintenance_exclusion" {
+      for_each = var.maintenance_freezes
+      content {
+        exclusion_name = maintenance_exclusion.value.name
+        start_time     = maintenance_exclusion.value.start_time
+        end_time       = maintenance_exclusion.value.end_time
+        exclusion_options {
+          scope = "NO_UPGRADES"
+        }
+      }
+    }
   }
 
   # Lets `terraform destroy` (C4) remove the cluster. Disks of Qdrant PVCs are
@@ -75,5 +107,16 @@ resource "google_container_node_pool" "primary" {
     }
   }
 
-  depends_on = [google_project_iam_member.gke_nodes]
+  # Pause/resume resizes the pool outside Terraform
+  # (`gcloud container clusters resize`, see README / C4), so a later plain
+  # `terraform apply` must not silently bring paused nodes back.
+  # node_count is therefore only the size at creation.
+  lifecycle {
+    ignore_changes = [node_count]
+  }
+
+  depends_on = [
+    google_project_iam_member.gke_nodes_default,
+    google_artifact_registry_repository_iam_member.gke_nodes_pull,
+  ]
 }

@@ -26,12 +26,28 @@ variable "cluster_name" {
 }
 
 variable "node_count" {
-  description = "Nodes in the pool. 3 = running (one Qdrant pod per node); 0 = paused (C4), disks and cluster survive."
+  description = "Nodes in the pool at creation (3: one Qdrant pod per node). Pause/resume afterwards with `gcloud container clusters resize` (Terraform ignores later changes)."
   type        = number
   default     = 3
 
   validation {
     condition     = var.node_count >= 0 && var.node_count <= 3
-    error_message = "node_count must be 0 (paused) to 3; more than 3 e2-standard-2 nodes exceeds the 8-core budget."
+    error_message = "node_count must be 0 to 3: the design is one node per Qdrant pod, and more nodes only add cost."
   }
+}
+
+variable "min_master_version" {
+  description = "Minimum GKE version. Clusters without a default node pool need 1.36.4-gke.1469000+."
+  type        = string
+  default     = "1.36"
+}
+
+variable "maintenance_freezes" {
+  description = "Windows with no GKE upgrades at all (demo, rehearsal). RFC 3339 UTC times; each window at most 30 days."
+  type = list(object({
+    name       = string
+    start_time = string
+    end_time   = string
+  }))
+  default = []
 }

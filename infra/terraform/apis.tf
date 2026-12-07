@@ -1,5 +1,7 @@
 # APIs every later ticket needs: GKE (T3), Artifact Registry (T2),
-# Compute Engine (nodes and disks), IAM (C1 service accounts), Cloud Storage (state bucket).
+# Compute Engine (nodes and disks), IAM (service accounts), Cloud Storage (state
+# bucket), Resource Manager (project IAM bindings in gke.tf), and IAM
+# Credentials + STS (keyless GitHub Actions login, C1).
 locals {
   apis = toset([
     "container.googleapis.com",
@@ -7,6 +9,9 @@ locals {
     "compute.googleapis.com",
     "iam.googleapis.com",
     "storage.googleapis.com",
+    "cloudresourcemanager.googleapis.com",
+    "iamcredentials.googleapis.com",
+    "sts.googleapis.com",
   ])
 }
 
