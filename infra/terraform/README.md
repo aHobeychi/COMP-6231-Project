@@ -11,7 +11,7 @@ infra owner on the Trello DECISIONS card) writes and applies it.
 | `apis.tf` | T1 | Enables container, artifactregistry, compute, iam, storage, cloudresourcemanager, iamcredentials, sts (left on at destroy) |
 | `backend.tf` | T1 | Remote state in `gs://comp-6231-project-tfstate` (created in T4: us-east1, versioning, public access prevention) |
 | `artifact_registry.tf` | T2 | Docker repo `wikibot` in us-east1 |
-| `gke.tf` | T3 | Zonal cluster `wikibot` (no default pool, GKE ≥ 1.36, no release channel, control-plane upgrades only at weekends and never in `maintenance_freezes`, `deletion_protection = false`); pool `primary` of 3 × e2-standard-2, 40 GB pd-balanced, auto-upgrade off, auto-repair on, upgrades replace one node at a time (no surge node); node service account `gke-nodes` with `container.defaultNodeServiceAccount` and Artifact Registry reader on the `wikibot` repo only |
+| `gke.tf` | T3, T5 | Zonal cluster `wikibot` (no default pool, GKE ≥ 1.36, REGULAR release channel because new customers can't use "no channel"; a `NO_MINOR_OR_NODE_UPGRADES` exclusion until end of support stops node and minor upgrades, control-plane patches only at weekends and never in `maintenance_freezes`; `deletion_protection = false`); pool `primary` of 3 × e2-standard-2, 40 GB pd-balanced, auto-upgrade on (required by the channel, held back by the exclusion), auto-repair on, upgrades replace one node at a time (no surge node); node service account `gke-nodes` with `container.defaultNodeServiceAccount` and Artifact Registry reader on the `wikibot` repo only |
 | `outputs.tf` | T2, T3 | `image_repo` (`us-east1-docker.pkg.dev/comp-6231-project/wikibot/wikibot`), `get_credentials` command, cluster name/zone |
 
 ## Before the first apply (T5)
@@ -32,7 +32,7 @@ gcloud container get-server-config --zone us-east1-b --format='yaml(defaultClust
 terraform apply
 ```
 
-If 1.36 is not offered, set `min_master_version` to an offered version and put
+First apply (T5, 2026-12-07): default was 1.36.4-gke.2377003 and the cluster came up on 1.36.6-gke.1146000. If 1.36 is not offered, set `min_master_version` to an offered version and put
 back `initial_node_count = 1` + `remove_default_node_pool = true` in `gke.tf`
 (deprecated but works on older versions).
 
