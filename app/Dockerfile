@@ -1,6 +1,7 @@
 # One image for every role: worker, gateway, dashboard, loader, toolbox.
 # Build context: app/
-FROM python:3.11-slim
+# Pinned to the Python patch release the requirements were frozen against.
+FROM python:3.11.18-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -11,7 +12,8 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 
 # CPU-only torch keeps the image small; wheels exist for amd64 and arm64.
-RUN pip install torch --index-url https://download.pytorch.org/whl/cpu
+# Pinned here (not in requirements.txt) because it comes from a separate index.
+RUN pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
 
 COPY requirements.txt .
 RUN pip install -r requirements.txt

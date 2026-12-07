@@ -62,4 +62,4 @@ Written but **not yet run**. Things to verify on first run (milestones M0–M1 i
 - Qdrant forms a 3-peer cluster on kind with the chart defaults, and survives `make qdrant-down` / `qdrant-up`.
 - Loader log of the first rows: the vector column is `embedding`, the dimension is 384, and the norm (normalised or not).
 - `make smoke` returns the Eiffel Tower article in the top 3.
-- Pin exact versions: `pip freeze` into `requirements.txt`, the Qdrant chart (`QDRANT_CHART_VERSION`), and the image tag.
+- Versions are pinned: `app/requirements.txt` is a `pip freeze` of the tested image (torch is pinned in the Dockerfile), the Qdrant chart is `QDRANT_CHART_VERSION` in the Makefile, and the app image tag is the short git SHA (`<sha>-dirty` with uncommitted changes), set by `make build`/`deploy`/`load`/`build-multiarch`.

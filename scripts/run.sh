@@ -13,7 +13,9 @@ set -euo pipefail
 
 CLUSTER="${CLUSTER:-wikibot}"
 NS="${NS:-wikibot}"
-IMAGE="${IMAGE:-localhost:5001/wikibot:dev}"
+# Image tag = short git SHA (+ "-dirty"), same scheme as the Makefile.
+TAG="${TAG:-$(make -s -C "$(dirname "$0")/.." --no-print-directory print-tag)}"
+IMAGE="${IMAGE_REPO:-localhost:5001/wikibot}:$TAG"
 EXPECTED_ROWS="${EXPECTED_ROWS:-224482}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 STATE="$ROOT/.run"
@@ -87,9 +89,11 @@ else
   warn "installing Qdrant (3 pods; they restart once or twice while forming the cluster, that's normal)"
   make -s qdrant
 fi
-kubectl --context "kind-$CLUSTER" apply -k infra/k8s/overlays/local >/dev/null
-ok "manifests applied"
-if [ $image_changed = 1 ] && [ -n "$last" ]; then
+deployed=$($K get deploy/worker -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null || true)
+make -s apply TAG="$TAG" >/dev/null
+ok "manifests applied (image $IMAGE)"
+# A new tag rolls the pods by itself; a rebuilt image under the same tag needs a restart.
+if [ $image_changed = 1 ] && [ -n "$last" ] && [ "$deployed" = "$IMAGE" ]; then
   $K rollout restart deploy/worker deploy/gateway deploy/dashboard deploy/toolbox >/dev/null
   ok "app pods restarted on the new image"
 fi
@@ -123,7 +127,7 @@ if [ "${count:-0}" -ge "$EXPECTED_ROWS" ]; then
   ok "Qdrant has $count passages"
 else
   warn "Qdrant has ${count:-0}/$EXPECTED_ROWS passages: running the loader (first run downloads 935 MB)"
-  make -s load
+  make -s load TAG="$TAG"
 fi
 
 # ------------------------------------------------------------------ open

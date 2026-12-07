@@ -7,4 +7,4 @@ resources:
 images:
   - name: wikibot
     newName: REGION-docker.pkg.dev/PROJECT/wikibot/wikibot
-    newTag: v1
+    newTag: v1   # placeholder: make apply/deploy/load set the tag to the git SHA (TAG)

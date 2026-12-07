@@ -10,4 +10,4 @@ components:
 images:
   - name: wikibot
     newName: localhost:5001/wikibot
-    newTag: dev
+    newTag: dev   # placeholder: make apply/deploy/load set the tag to the git SHA (TAG)

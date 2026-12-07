@@ -3,18 +3,28 @@
 
 CLUSTER  ?= wikibot
 NS       ?= wikibot
-IMAGE    ?= localhost:5001/wikibot:dev
+# Image tag scheme: short git SHA of HEAD, plus "-dirty" when tracked files have
+# uncommitted changes (falls back to "dev" outside git). build, build-multiarch,
+# apply, deploy, dev and load all use the same TAG, so the pods run exactly the
+# image that was built. The overlays keep only the image name; the Makefile
+# injects the tag when it renders them. Override with TAG=... if needed.
+GIT_TAG  := $(shell sha=$$(git rev-parse --short HEAD 2>/dev/null) && { git diff --quiet HEAD -- 2>/dev/null && echo $$sha || echo $$sha-dirty; } || echo dev)
+TAG      ?= $(GIT_TAG)
+IMAGE_REPO ?= localhost:5001/wikibot
+IMAGE    ?= $(IMAGE_REPO):$(TAG)
 OVERLAY  ?= infra/k8s/overlays/local
 QDRANT_VALUES_ENV ?= infra/helm/qdrant-values-local.yaml
-QDRANT_CHART_VERSION ?=
+QDRANT_CHART_VERSION ?= 1.20.1
 K        := kubectl -n $(NS)
 TOOL     := $(K) exec deploy/toolbox --
+# Render a kustomize dir with the wikibot image tag replaced by $(TAG).
+render   = kubectl kustomize $(1) | sed -E 's|^([[:space:]]*image: [^[:space:]]*/wikibot):[^[:space:]]+$$|\1:$(TAG)|'
 
 N ?= 3
 .DEFAULT_GOAL := help
 .PHONY: help cluster-up cluster-down build build-multiarch secrets qdrant apply deploy load \
         dev port-forward status logs shards smoke bench bench-report demo-scale consistency-bench \
-        cache-clear scale-workers kill-worker qdrant-down qdrant-up llm-mode check-db local-db render-gke run stop
+        cache-clear scale-workers kill-worker qdrant-down qdrant-up llm-mode check-db local-db render-gke print-tag run stop
 
 help: ## list targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -41,7 +51,7 @@ build: ## build the app image and push it to the local registry
 	docker build -t $(IMAGE) app
 	docker push $(IMAGE)
 
-build-multiarch: ## (cloud step) build amd64+arm64 and push: make build-multiarch IMAGE=<artifact-registry>/wikibot:v1
+build-multiarch: ## (cloud step) build amd64+arm64 and push: make build-multiarch IMAGE_REPO=<artifact-registry>/wikibot
 	docker buildx build --platform linux/amd64,linux/arm64 -t $(IMAGE) --push app
 
 # ----------------------------------------------------------------- deploy
@@ -60,8 +70,8 @@ qdrant: ## install/upgrade the 3-node Qdrant cluster (official Helm chart)
 	@# normally restart once or twice while the first peer starts listening.
 	$(K) rollout status sts/qdrant --timeout=10m
 
-apply: ## apply Redis, workers, gateway, dashboard, toolbox
-	kubectl apply -k $(OVERLAY)
+apply: ## apply Redis, workers, gateway, dashboard, toolbox (image tag = TAG)
+	$(call render,$(OVERLAY)) | kubectl apply -f -
 
 deploy: build secrets qdrant apply ## everything except the dataset load
 	$(K) rollout status deploy/redis deploy/gateway deploy/dashboard deploy/toolbox --timeout=5m
@@ -69,12 +79,15 @@ deploy: build secrets qdrant apply ## everything except the dataset load
 
 load: ## (re)run the loader Job: full wiki_gte into Qdrant (skips if complete)
 	-$(K) delete job loader --ignore-not-found
-	kubectl apply -k $(OVERLAY)/jobs
+	$(call render,$(OVERLAY)/jobs) | kubectl apply -f -
 	$(K) wait --for=condition=ready pod -l job-name=loader --timeout=5m || true
 	$(K) logs -f job/loader
 
-dev: build ## rebuild image and restart app pods (inner dev loop)
-	$(K) rollout restart deploy/worker deploy/gateway deploy/dashboard deploy/toolbox
+dev: build ## rebuild image and roll app pods onto it (inner dev loop)
+	@# New tag (new commit): apply rolls the pods. Same tag (e.g. sha-dirty rebuilt): restart them.
+	@if [ "$$($(K) get deploy/worker -o jsonpath='{.spec.template.spec.containers[0].image}')" = "$(IMAGE)" ]; then \
+	   $(K) rollout restart deploy/worker deploy/gateway deploy/dashboard deploy/toolbox; \
+	 else $(MAKE) -s apply TAG=$(TAG); fi
 
 port-forward: ## dashboard on http://localhost:8080 (gateway API on :8000)
 	@echo "dashboard: http://localhost:8080   gateway: http://localhost:8000   (auto-reconnects; Ctrl-C to stop)"
@@ -85,8 +98,11 @@ port-forward: ## dashboard on http://localhost:8080 (gateway API on :8000)
 	 (while true; do $(K) port-forward svc/gateway 8000:8000 >/dev/null 2>&1; sleep 1; done) & \
 	 wait
 
+print-tag: ## print the image tag (short git SHA) that build/deploy would use
+	@echo $(TAG)
+
 render-gke: ## render the gke overlay (M8 check: diff against local)
-	kubectl kustomize infra/k8s/overlays/gke
+	$(call render,infra/k8s/overlays/gke)
 
 # ---------------------------------------------------------------- observe
 status: ## pods with their nodes

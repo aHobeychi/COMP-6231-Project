@@ -193,8 +193,9 @@ events for the dashboard. Kubernetes injects these as env vars `POD_NAME` and
 
 `infra/k8s/base/` holds every manifest. `infra/k8s/overlays/local` and
 `overlays/gke` are thin layers on top that change **only the image name**
-(`localhost:5001/wikibot:dev` vs Artifact Registry). Same YAML everywhere is
-what makes the local demo "cloud-faithful". Try:
+(`localhost:5001/wikibot` vs Artifact Registry; the Makefile sets the tag to
+the short git SHA at deploy time). Same YAML everywhere is what makes the
+local demo "cloud-faithful". Try:
 
 ```bash
 kubectl kustomize infra/k8s/overlays/local | less
