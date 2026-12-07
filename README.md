@@ -51,15 +51,18 @@ infra/
   helm/          Qdrant values (shared + local/gke storage class)
   k8s/base       redis, worker, gateway, dashboard (+RBAC), toolbox
   k8s/jobs       loader Job + dataset cache PVC
-  k8s/overlays   local (kind) and gke: image refs only
+  k8s/overlays   local (kind) and gke: image refs (+ chaos component locally, see docs/demo-runbook.md)
 scripts/         demo_scale.sh, kill_worker.sh
 ```
 
 ## Status
 
-Written but **not yet run**. Things to verify on first run (milestones M0–M1 in `prd.md`):
+**Local (kind): running.** Milestones M0–M1 in `prd.md` are done:
 
-- Qdrant forms a 3-peer cluster on kind with the chart defaults, and survives `make qdrant-down` / `qdrant-up`.
-- Loader log of the first rows: the vector column is `embedding`, the dimension is 384, and the norm (normalised or not).
-- `make smoke` returns the Eiffel Tower article in the top 3.
-- Versions are pinned: `app/requirements.txt` is a `pip freeze` of the tested image (torch is pinned in the Dockerfile), the Qdrant chart is `QDRANT_CHART_VERSION` in the Makefile, and the app image tag is the short git SHA (`<sha>-dirty` with uncommitted changes), set by `make build`/`deploy`/`load`/`build-multiarch`.
+- Qdrant runs as a 3-peer cluster (6 shards × 2 replicas) with all 224,482 passages loaded.
+- Dataset facts (vector column `embedding`, 384 dimensions, L2-normalised, 2.05 GB decompressed): `docs/evidence/data.md`.
+- `make smoke` returns the Eiffel Tower article first.
+- Versions are pinned: `app/requirements.txt` is a `pip freeze` of the tested image (torch is pinned in the Dockerfile), the Qdrant chart is `QDRANT_CHART_VERSION` in the Makefile, and the app image tag is the short git SHA (`<sha>-dirty` when anything under `app/` is modified or untracked), set by `make build`/`deploy`/`load`/`build-multiarch`.
+- Supabase (free plan) pauses after 7 idle days and the workers then crash-loop on startup: run `make check-db` before any session and unpause the project if it fails.
+
+**GKE: Terraform written, not applied yet.** Region `us-east1` / zone `us-east1-b` (`docs/evidence/gcp-quotas/quotas.md`); see `infra/terraform/README.md` for the first apply.

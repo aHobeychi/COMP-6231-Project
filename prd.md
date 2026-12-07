@@ -55,7 +55,7 @@ Then all five features can be shown in under 15 minutes, using the same `kubectl
 ### Non-goals
 
 - Representative performance numbers. All kind nodes share one laptop's CPU. Local figures get labelled "local, single machine".
-- Terraform, IAM, GKE node pools, persistent-disk behaviour. These can only be tested in the cloud.
+- Terraform, IAM, GKE node pools, persistent-disk behaviour in this PRD. These can only be tested in the cloud and are now tracked as the GKE step (Trello T/C/K cards, `infra/terraform/`).
 - Multi-turn chat, auth, answer-quality tuning.
 
 ---
@@ -315,8 +315,8 @@ As implemented, `llm_started` carries the prompt (capped at 4,000 characters) an
 │   │   ├── base/                # redis, worker, gateway, loader-job, bench jobs, kustomization
 │   │   └── overlays/
 │   │       ├── local/           # image: localhost:5001/wikibot
-│   │       └── gke/             # image: <region>-docker.pkg.dev/...  (filled in later)
-│   └── terraform/               # later; out of scope here
+│   │       └── gke/             # image: us-east1-docker.pkg.dev/comp-6231-project/wikibot/wikibot (K2)
+│   └── terraform/               # GKE cluster, Artifact Registry, APIs (see infra/terraform/README.md)
 ├── scripts/
 │   ├── bench_scale.py  consistency_bench.py
 │   └── demo_scale.sh  demo_crash.sh  demo_cache.sh  demo_shards.sh  demo_qdrant_failover.sh

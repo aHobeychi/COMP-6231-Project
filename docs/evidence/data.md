@@ -18,7 +18,7 @@ Measured with `python -m wikibot.loader --inspect` on the cached file, plus a 20
 | `body` format | `Title: <title> Content: <text>` |
 | Vector column | `embedding` (float64 in the file, stored as float32 in Qdrant) |
 | Dimension | **384** |
-| Normalised? | **Yes**: L2 norm = 1.0 (min 1.0, max 1.0 over the first 20,000 rows) |
+| Normalised? | **Yes (first 20,000 rows checked)**: L2 norm min 1.0, max 1.0 |
 | Rows | **224,482** (`wc -l` of the decompressed file) |
 
 Because the vectors are unit-length, cosine and dot-product rankings are identical. The collection uses cosine.
@@ -32,7 +32,7 @@ Because the vectors are unit-length, cosine and dot-product rankings are identic
 
 **The decompressed dataset is 2.05 GB, so it meets the 1 GB requirement.**
 
-The decompressed size was measured by streaming (`gunzip -c | wc -c`) instead of writing the file to disk, because the `dataset-cache` volume is 3 Gi. The byte count is the same as `du` of an unzipped copy.
+The decompressed size was measured by streaming (`gunzip -c | wc -c`) instead of writing the file to disk, because the `dataset-cache` volume is 3 Gi. No unzipped copy was written, so there is no `du` figure; the number is the exact byte count of the decompressed stream.
 
 ## Qdrant storage per pod
 

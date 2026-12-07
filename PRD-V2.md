@@ -1,5 +1,10 @@
 # PRD v2: Live Wikipedia (fresh, self-updating, autoscaled)
 
+> **Status: out of scope for the course deliverable.** Where this document disagrees with the
+> GKE plan actually being built (region, node pools, Spot VMs, budgets), the current decisions win:
+> `us-east1` / `us-east1-b`, one on-demand pool of 3 × e2-standard-2, see `infra/terraform/` and
+> `docs/evidence/gcp-quotas/quotas.md`. Its §3 trial-limit facts are kept for reference only.
+
 **Course:** COMP6231 Distributed Systems
 **Date:** 2026-11-13
 **Builds on:** `prd.md` (v1). v1 is built and running on kind: queue, LangGraph workers with

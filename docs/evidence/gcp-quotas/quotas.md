@@ -13,11 +13,13 @@ On-demand prices from the Cloud Billing Catalog API (USD, 2026-12-07), for 3 × 
 | **us-east1** / us-central1 / us-west1 / us-east5 | **0.201** | **0.100** | **~160** |
 | us-east4 (N. Virginia, closest to Supabase) | 0.226 | 0.110 | ~180 |
 
+Not in this table: each node has an external IP (~$0.005/h each, ≈ $11/month for 3 while running), and the GKE management fee is covered by the free tier for one zonal cluster. Billing account type (free trial vs paid) and credit expiry are not visible to this account; `CPUS_ALL_REGIONS = 16` (a capped free trial would show 8), so treat the account as possibly paid until the billing owner confirms.
+
 us-east4 ranks 11th of 38 regions. Trade-off: from us-east1 each Postgres round trip to Supabase is ~10–15 ms instead of ~1–2 ms; negligible next to LLM latency. The GKE management fee and its one-zonal-cluster free tier are the same in every region.
 
 ## Quotas (us-east1; us-east4 identical)
 
-Need: 3 × e2-standard-2 = 6 vCPU (8 during a surge upgrade); 3 × 40 GB boot disks + 3 × 4 Gi Qdrant PVCs + 3 Gi dataset cache ≈ 135 GB pd-balanced (counts as SSD).
+Need: 3 × e2-standard-2 = 6 vCPU (node upgrades replace one node at a time, `max_surge = 0`, so never more); 3 × 40 GB boot disks + 4 PVCs on `standard-rwo` (pd-balanced). PVCs requested at 4 Gi (Qdrant) and 3 Gi (dataset cache) may be rounded up to pd-balanced's 10 GiB minimum, so plan for ≈ 160 GB pd-balanced (counts as SSD). The "Required" column below is the card's threshold, with headroom over this need.
 
 | Quota | Required | Limit | Usage | OK |
 |---|---|---|---|---|
