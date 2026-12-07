@@ -3,12 +3,14 @@
 
 CLUSTER  ?= wikibot
 NS       ?= wikibot
-# Image tag scheme: short git SHA of HEAD, plus "-dirty" when tracked files have
-# uncommitted changes (falls back to "dev" outside git). build, build-multiarch,
-# apply, deploy, dev and load all use the same TAG, so the pods run exactly the
-# image that was built. The overlays keep only the image name; the Makefile
-# injects the tag when it renders them. Override with TAG=... if needed.
-GIT_TAG  := $(shell sha=$$(git rev-parse --short HEAD 2>/dev/null) && { git diff --quiet HEAD -- 2>/dev/null && echo $$sha || echo $$sha-dirty; } || echo dev)
+# Image tag scheme: short git SHA of HEAD, plus "-dirty" when anything under
+# app/ (the image's build context) is modified or untracked; changes elsewhere
+# (docs, infra) don't affect the image and don't mark it dirty. Falls back to
+# "dev" outside git. build, build-multiarch, apply, deploy, dev and load all use
+# the same TAG, so the pods run exactly the image that was built. The overlays
+# keep only the image name; the Makefile injects the tag when it renders them.
+# Override with TAG=... if needed. Push only clean tags to Artifact Registry.
+GIT_TAG  := $(shell sha=$$(git rev-parse --short HEAD 2>/dev/null) && { test -z "$$(git status --porcelain -- app 2>/dev/null)" && echo $$sha || echo $$sha-dirty; } || echo dev)
 TAG      ?= $(GIT_TAG)
 IMAGE_REPO ?= localhost:5001/wikibot
 IMAGE    ?= $(IMAGE_REPO):$(TAG)
