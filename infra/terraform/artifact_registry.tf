@@ -6,6 +6,7 @@ resource "google_artifact_registry_repository" "wikibot" {
   repository_id = "wikibot"
   format        = "DOCKER"
   description   = "wikibot app image (worker, gateway, dashboard, loader, toolbox)"
+  labels        = var.labels
 
   depends_on = [google_project_service.apis]
 }

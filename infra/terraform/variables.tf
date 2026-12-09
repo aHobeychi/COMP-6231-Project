@@ -63,3 +63,12 @@ variable "github_repository_id" {
   type        = string
   default     = "1466989814"
 }
+
+variable "labels" {
+  description = "Labels on labelled resources (Artifact Registry repo), to find and cost them in the console."
+  type        = map(string)
+  default = {
+    app        = "wikibot"
+    managed-by = "terraform"
+  }
+}
