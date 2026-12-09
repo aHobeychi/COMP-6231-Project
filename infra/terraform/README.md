@@ -12,7 +12,8 @@ infra owner on the Trello DECISIONS card) writes and applies it.
 | `backend.tf` | T1 | Remote state in `gs://comp-6231-project-tfstate` (created in T4: us-east1, versioning, public access prevention) |
 | `artifact_registry.tf` | T2 | Docker repo `wikibot` in us-east1 |
 | `gke.tf` | T3, T5 | Zonal cluster `wikibot` (no default pool, GKE ≥ 1.36, REGULAR release channel because new customers can't use "no channel"; a `NO_MINOR_OR_NODE_UPGRADES` exclusion until end of support stops node and minor upgrades, control-plane patches only at weekends and never in `maintenance_freezes`; `deletion_protection = false`); pool `primary` of 3 × e2-standard-2, 40 GB pd-balanced, auto-upgrade on (required by the channel, held back by the exclusion), auto-repair on, upgrades replace one node at a time (no surge node); node service account `gke-nodes` with `container.defaultNodeServiceAccount` and Artifact Registry reader on the `wikibot` repo only |
-| `outputs.tf` | T2, T3 | `image_repo` (`us-east1-docker.pkg.dev/comp-6231-project/wikibot/wikibot`), `get_credentials` command, cluster name/zone |
+| `outputs.tf` | T2, T3 | `image_repo` (`us-east1-docker.pkg.dev/comp-6231-project/wikibot/wikibot`), `get_credentials` command, cluster name/zone; C1: `github_wif_provider`, `github_plan_service_account`, `github_deploy_service_account` |
+| `github_oidc.tf` | C1 | Keyless login from GitHub Actions (Workload Identity Federation): pool `github`, provider `github-actions` accepting only this repo's tokens (repository ID `1466989814`); `tf-plan` (Viewer, Security Reviewer, state read; any branch) and `terraform-deployer` (container, artifactregistry, service account admin/user, WIF pool admin, project IAM admin, service usage admin, state bucket admin; **main branch only**) |
 
 ## Before the first apply (T5)
 
@@ -35,6 +36,14 @@ terraform apply
 First apply (T5, 2026-12-07): default was 1.36.4-gke.2377003 and the cluster came up on 1.36.6-gke.1146000. If 1.36 is not offered, set `min_master_version` to an offered version and put
 back `initial_node_count = 1` + `remove_default_node_pool = true` in `gke.tf`
 (deprecated but works on older versions).
+
+## GitHub Actions login (C1)
+
+Workflows log in with `google-github-actions/auth@v3` using repository variables (not secrets; none is secret):
+`GCP_WIF_PROVIDER`, `GCP_PLAN_SA`, `GCP_DEPLOY_SA`, `GCP_PROJECT_ID`, set from the outputs above. A job needs
+`permissions: id-token: write`. `tf-plan` works from any branch of this repo; `terraform-deployer` only from `main`
+(other branches get `403 iam.serviceAccounts.getAccessToken`). Test: `gh workflow run gcp-auth-check.yml`.
+`terraform-deployer` can grant project permissions, so it is close to Owner: review workflow changes on `main`.
 
 ## Pause / resume
 
