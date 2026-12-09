@@ -19,3 +19,19 @@ output "get_credentials" {
 output "node_service_account" {
   value = google_service_account.gke_nodes.email
 }
+
+# C1: copy these into GitHub repository variables (not secrets: none is secret).
+output "github_wif_provider" {
+  description = "GitHub variable GCP_WIF_PROVIDER."
+  value       = google_iam_workload_identity_pool_provider.github.name
+}
+
+output "github_plan_service_account" {
+  description = "GitHub variable GCP_PLAN_SA (read-only, any branch)."
+  value       = google_service_account.tf_plan.email
+}
+
+output "github_deploy_service_account" {
+  description = "GitHub variable GCP_DEPLOY_SA (main branch only)."
+  value       = google_service_account.deployer.email
+}

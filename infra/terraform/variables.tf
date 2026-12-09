@@ -51,3 +51,15 @@ variable "maintenance_freezes" {
   }))
   default = []
 }
+
+variable "github_repository" {
+  description = "owner/name of the GitHub repo whose Actions may log in to GCP (C1). For display; trust is by repository ID."
+  type        = string
+  default     = "aHobeychi/COMP-6231-Project"
+}
+
+variable "github_repository_id" {
+  description = "Numeric GitHub repository ID (gh api repos/OWNER/REPO --jq .id). Unlike the name, it cannot be reused by another repo."
+  type        = string
+  default     = "1466989814"
+}
