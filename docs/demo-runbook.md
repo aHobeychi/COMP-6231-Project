@@ -65,7 +65,8 @@ The showpiece. Everything happens in the dashboard; no terminal needed.
 4. **Fail a machine** (⚡ worker2 in the kill bar at the top, or click a machine
    box in **Physical** view): the node is cordoned and all its pods die at once.
    Workers/gateway move to the other machines; the Qdrant pod stays *Pending*
-   because its disk lives on the dead machine; searches fail over. Press
+   (on kind its disk lives on the dead machine; on GKE the disk could move, but
+   the one-Qdrant-per-machine rule leaves no free machine); searches fail over. Press
    ↺ (restore): Qdrant comes back and re-syncs. Point out that Kubernetes does not
    move the workers back: it doesn't rebalance running pods.
 5. Optional: kill the **gateway**. New questions fail for a few seconds
