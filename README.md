@@ -65,4 +65,15 @@ scripts/         demo_scale.sh, kill_worker.sh
 - Versions are pinned: `app/requirements.txt` is a `pip freeze` of the tested image (torch is pinned in the Dockerfile), the Qdrant chart is `QDRANT_CHART_VERSION` in the Makefile, and the app image tag is the short git SHA (`<sha>-dirty` when anything under `app/` is modified or untracked), set by `make build`/`deploy`/`load`/`build-multiarch`.
 - Supabase (free plan) pauses after 7 idle days and the workers then crash-loop on startup: run `make check-db` before any session and unpause the project if it fails.
 
-**GKE: Terraform written, not applied yet.** Region `us-east1` / zone `us-east1-b` (`docs/evidence/gcp-quotas/quotas.md`); see `infra/terraform/README.md` for the first apply.
+**GKE: cluster created (paused at 0 nodes when idle), image in Artifact Registry, app not deployed yet.** Region `us-east1` / zone `us-east1-b` (`docs/evidence/gcp-quotas/quotas.md`); Terraform, pause and resume: `infra/terraform/README.md`.
+
+Deploying to GKE uses its own targets; never `make run`/`scripts/run.sh` (kind only):
+
+```bash
+make gke-credentials   # once per laptop: adds the GKE context and makes it current
+make cloud-deploy      # amd64 image to Artifact Registry (if missing), secrets, Qdrant (standard-rwo), app
+make cloud-load        # dataset into Qdrant
+kubectl config use-context kind-wikibot   # back to local afterwards
+```
+
+The cloud targets pin every kubectl/helm call to `gke_comp-6231-project_us-east1-b_wikibot` and refuse to run while the current context is `kind-*`, or with a `-dirty` tag. The local targets (`apply`, `deploy`, `load`, `secrets`, `qdrant`, `dev`) refuse any context that is not `kind-*`. Observation targets (`status`, `smoke`, `check-db`, the demos) act on the current context. `make render-gke` renders the gke overlay: against local it differs only in image references and the chaos component (local only, see `docs/demo-runbook.md`).

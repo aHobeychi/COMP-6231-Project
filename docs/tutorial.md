@@ -194,7 +194,8 @@ events for the dashboard. Kubernetes injects these as env vars `POD_NAME` and
 `infra/k8s/base/` holds every manifest. `infra/k8s/overlays/local` and
 `overlays/gke` are thin layers on top that change **only the image name**
 (`localhost:5001/wikibot` vs Artifact Registry; the Makefile sets the tag to
-the short git SHA at deploy time). Same YAML everywhere is what makes the
+the short git SHA at deploy time). The one exception is the chaos component
+(dashboard kill mode), which only the local overlay includes. Same YAML everywhere is what makes the
 local demo "cloud-faithful". Try:
 
 ```bash
@@ -731,7 +732,7 @@ Kubernetes cluster where each "node" is a Docker container on your laptop.
 | Nodes | 1 control plane + 3 workers (Docker containers) | 3 × e2-standard-2 VMs |
 | Images | local registry `localhost:5001` | Artifact Registry |
 | Disks | `standard` storage class (local path) | `standard-rwo` (persistent disk) |
-| Manifests | `overlays/local` | `overlays/gke` (image refs only differ) |
+| Manifests | `overlays/local` | `overlays/gke` (image refs differ; chaos component is local only) |
 | Qdrant | same Helm chart, same values | same |
 | Postgres, OpenRouter, Hugging Face | same external services | same |
 
@@ -744,13 +745,15 @@ actually losing power, cloud load balancers, and autoscaling of nodes. The
 Pods pull images from a registry. `infra/kind/cluster-up.sh` starts a registry
 container on `localhost:5001` and tells each kind node's container runtime
 (containerd) how to reach it. `make build` builds the image and pushes it
-there. On GKE, the same step pushes to Artifact Registry
-(`make build-multiarch`, since GKE VMs are amd64 and your Mac is arm64).
+there. On GKE, `make cloud-deploy` builds a `linux/amd64` image and pushes it
+to Artifact Registry, since GKE VMs are amd64 and your Mac is arm64.
+(`make build-multiarch` builds both architectures, but emulating amd64 for
+both is slow.)
 
 ### Check yourself
 
 - Name one failure the local setup cannot really demonstrate.
-- Why do we need a multi-architecture image for the cloud but not locally?
+- Why does the cloud image need to be built for a different architecture than the local one?
 
 ---
 

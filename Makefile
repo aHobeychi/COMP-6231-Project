@@ -17,8 +17,32 @@ IMAGE    ?= $(IMAGE_REPO):$(TAG)
 OVERLAY  ?= infra/k8s/overlays/local
 QDRANT_VALUES_ENV ?= infra/helm/qdrant-values-local.yaml
 QDRANT_CHART_VERSION ?= 1.20.1
-K        := kubectl -n $(NS)
-TOOL     := $(K) exec deploy/toolbox --
+# KCTX pins every kubectl/helm call to one context. Empty for local targets
+# (they use the current context, which must be kind-*); the cloud-* targets set
+# it to the GKE cluster, so nothing can drift to the other cluster mid-run.
+KCTX     ?=
+KUBECTL   = kubectl $(if $(KCTX),--context $(KCTX))
+HELM      = helm $(if $(KCTX),--kube-context $(KCTX))
+K         = $(KUBECTL) -n $(NS)
+TOOL      = $(K) exec deploy/toolbox --
+# Local targets refuse a non-kind context (protects the GKE cluster from a
+# local deploy); cloud targets skip this because KCTX is set.
+ctx_guard = @if [ -z "$(KCTX)" ]; then ctx=$$(kubectl config current-context 2>/dev/null); \
+  case "$$ctx" in kind-*) ;; *) echo "refusing: kubectl context is '$$ctx', not kind-*. Use the cloud-* targets for GKE, or: kubectl config use-context kind-$(CLUSTER)"; exit 1;; esac; fi
+
+# ---------------------------------------------------------------- GKE (K3)
+GKE_PROJECT  ?= comp-6231-project
+GKE_ZONE     ?= us-east1-b
+GKE_CLUSTER  ?= wikibot
+GKE_CONTEXT  := gke_$(GKE_PROJECT)_$(GKE_ZONE)_$(GKE_CLUSTER)
+# Same value as `terraform -chdir=infra/terraform output -raw image_repo` and
+# the newName in infra/k8s/overlays/gke; cloud-guard checks they agree.
+GKE_IMAGE_REPO ?= us-east1-docker.pkg.dev/$(GKE_PROJECT)/wikibot/wikibot
+CLOUD_TARGETS := cloud-guard cloud-build cloud-deploy cloud-load
+$(CLOUD_TARGETS): KCTX := $(GKE_CONTEXT)
+$(CLOUD_TARGETS): OVERLAY := infra/k8s/overlays/gke
+$(CLOUD_TARGETS): QDRANT_VALUES_ENV := infra/helm/qdrant-values-gke.yaml
+$(CLOUD_TARGETS): IMAGE_REPO := $(GKE_IMAGE_REPO)
 # Render a kustomize dir with the wikibot image tag replaced by $(TAG).
 render   = kubectl kustomize $(1) | sed -E 's|^([[:space:]]*image: [^[:space:]]*/wikibot):[^[:space:]]+$$|\1:$(TAG)|'
 
@@ -26,7 +50,8 @@ N ?= 3
 .DEFAULT_GOAL := help
 .PHONY: help cluster-up cluster-down build build-multiarch secrets qdrant apply deploy load \
         dev port-forward status logs shards smoke bench bench-report demo-scale consistency-bench \
-        cache-clear scale-workers kill-worker qdrant-down qdrant-up llm-mode check-db local-db render-gke print-tag run stop
+        cache-clear scale-workers kill-worker qdrant-down qdrant-up llm-mode check-db local-db render-gke print-tag run stop \
+        cloud-guard cloud-build cloud-deploy cloud-load gke-credentials
 
 help: ## list targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -58,14 +83,16 @@ build-multiarch: ## (cloud step) build amd64+arm64 and push: make build-multiarc
 
 # ----------------------------------------------------------------- deploy
 secrets: ## create/update Secret app-secrets from .env
+	$(ctx_guard)
 	@test -f .env || (echo "missing .env: cp .env.example .env and fill it in" && exit 1)
-	kubectl apply -f infra/k8s/base/namespace.yaml
-	$(K) create secret generic app-secrets --from-env-file=.env --dry-run=client -o yaml | kubectl apply -f -
+	$(KUBECTL) apply -f infra/k8s/base/namespace.yaml
+	$(K) create secret generic app-secrets --from-env-file=.env --dry-run=client -o yaml | $(KUBECTL) apply -f -
 
 qdrant: ## install/upgrade the 3-node Qdrant cluster (official Helm chart)
+	$(ctx_guard)
 	helm repo add qdrant https://qdrant.github.io/qdrant-helm >/dev/null 2>&1 || true
 	helm repo update qdrant
-	helm upgrade --install qdrant qdrant/qdrant -n $(NS) --create-namespace \
+	$(HELM) upgrade --install qdrant qdrant/qdrant -n $(NS) --create-namespace \
 	  $(if $(QDRANT_CHART_VERSION),--version $(QDRANT_CHART_VERSION),) \
 	  -f infra/helm/qdrant-values.yaml -f $(QDRANT_VALUES_ENV)
 	@# Not `helm --wait`: Helm 4 aborts on the first pod restart, and Qdrant peers
@@ -73,23 +100,26 @@ qdrant: ## install/upgrade the 3-node Qdrant cluster (official Helm chart)
 	$(K) rollout status sts/qdrant --timeout=10m
 
 apply: ## apply Redis, workers, gateway, dashboard, toolbox (image tag = TAG)
-	$(call render,$(OVERLAY)) | kubectl apply -f -
+	$(ctx_guard)
+	$(call render,$(OVERLAY)) | $(KUBECTL) apply -f -
 
 deploy: build secrets qdrant apply ## everything except the dataset load
 	$(K) rollout status deploy/redis deploy/gateway deploy/dashboard deploy/toolbox --timeout=5m
 	$(K) rollout status deploy/worker --timeout=10m
 
 load: ## (re)run the loader Job: full wiki_gte into Qdrant (skips if complete)
+	$(ctx_guard)
 	-$(K) delete job loader --ignore-not-found
-	$(call render,$(OVERLAY)/jobs) | kubectl apply -f -
+	$(call render,$(OVERLAY)/jobs) | $(KUBECTL) apply -f -
 	$(K) wait --for=condition=ready pod -l job-name=loader --timeout=5m || true
 	$(K) logs -f job/loader
 
 dev: build ## rebuild image and roll app pods onto it (inner dev loop)
+	$(ctx_guard)
 	@# New tag (new commit): apply rolls the pods. Same tag (e.g. sha-dirty rebuilt): restart them.
 	@if [ "$$($(K) get deploy/worker -o jsonpath='{.spec.template.spec.containers[0].image}')" = "$(IMAGE)" ]; then \
 	   $(K) rollout restart deploy/worker deploy/gateway deploy/dashboard deploy/toolbox; \
-	 else $(call render,$(OVERLAY)) | kubectl apply -f -; fi
+	 else $(call render,$(OVERLAY)) | $(KUBECTL) apply -f -; fi
 
 port-forward: ## dashboard on http://localhost:8080 (gateway API on :8000)
 	@echo "dashboard: http://localhost:8080   gateway: http://localhost:8000   (auto-reconnects; Ctrl-C to stop)"
@@ -105,6 +135,32 @@ print-tag: ## print the image tag (short git SHA) that build/deploy would use
 
 render-gke: ## render the gke overlay (M8 check: diff against local)
 	$(call render,infra/k8s/overlays/gke)
+
+# ------------------------------------------------------------- GKE targets
+# Never use `make run` / scripts/run.sh on GKE: it is kind-only.
+gke-credentials: ## point kubectl at the GKE cluster (K1); switches the current context
+	gcloud container clusters get-credentials $(GKE_CLUSTER) --zone $(GKE_ZONE) --project $(GKE_PROJECT)
+
+cloud-guard: ## refuse if the current context is kind-*, the GKE context is missing, or the tag is dirty
+	@ctx=$$(kubectl config current-context 2>/dev/null); case "$$ctx" in kind-*) \
+	  echo "refusing: current kubectl context is '$$ctx' (kind). Run: make gke-credentials"; exit 1;; esac
+	@kubectl config get-contexts -o name | grep -qx '$(GKE_CONTEXT)' || \
+	  { echo "refusing: no kubeconfig context $(GKE_CONTEXT). Run: make gke-credentials"; exit 1; }
+	@case "$(TAG)" in *-dirty|dev|"") echo "refusing: image tag '$(TAG)' is not a clean commit; commit app/ changes first"; exit 1;; esac
+	@repo=$$(kubectl kustomize $(OVERLAY) | sed -nE 's|^[[:space:]]*image: ([^[:space:]]*/wikibot):.*|\1|p' | sort -u); \
+	  [ "$$repo" = "$(GKE_IMAGE_REPO)" ] || { echo "refusing: overlay image '$$repo' != $(GKE_IMAGE_REPO)"; exit 1; }
+	@echo "cloud-guard OK: context $(GKE_CONTEXT), image $(IMAGE)"
+
+cloud-build: cloud-guard ## build linux/amd64 and push to Artifact Registry (skips if the tag already exists)
+	@if gcloud artifacts docker images describe $(IMAGE) --project $(GKE_PROJECT) >/dev/null 2>&1; then \
+	   echo "$(IMAGE) already in Artifact Registry, not rebuilding"; \
+	 else docker buildx build --platform linux/amd64 --provenance=false -t $(IMAGE) --push app; fi
+
+cloud-deploy: cloud-guard cloud-build secrets qdrant apply ## deploy everything except the dataset to GKE (gke overlay, standard-rwo)
+	$(K) rollout status deploy/redis deploy/gateway deploy/dashboard deploy/toolbox --timeout=5m
+	$(K) rollout status deploy/worker --timeout=10m
+
+cloud-load: cloud-guard load ## run the loader Job on GKE
 
 # ---------------------------------------------------------------- observe
 status: ## pods with their nodes
