@@ -45,6 +45,21 @@ Workflows log in with `google-github-actions/auth@v3` using repository variables
 (other branches get `403 iam.serviceAccounts.getAccessToken`). Test: `gh workflow run gcp-auth-check.yml`.
 `terraform-deployer` can grant project permissions, so it is close to Owner: review workflow changes on `main`.
 
+## Plan on pull requests, apply from GitHub (C2, C3)
+
+- **terraform-plan** (`.github/workflows/terraform-plan.yml`) runs on every pull request touching `infra/terraform/**`:
+  `fmt -check`, `validate`, then a read-only plan as `tf-plan` (no state lock). The plan is posted as a PR comment and
+  updated on each push. Nothing is applied.
+- **terraform-apply** (`.github/workflows/terraform-apply.yml`) is manual only, in two steps, from `main`:
+  1. Actions → terraform-apply → Run workflow with `plan_run_id` empty (or `gh workflow run terraform-apply.yml --ref main`).
+     The run summary shows the plan; with no changes it stops there.
+  2. An approver listed in the repository variable `TF_APPLY_APPROVERS` reads that plan and runs the workflow again with
+     `plan_run_id` = the plan run's ID (`gh workflow run terraform-apply.yml --ref main -f plan_run_id=<id>`). It applies
+     exactly the saved plan as `terraform-deployer`, and refuses if the plan was made for another commit or the state changed.
+
+  GitHub's "required reviewers" for environments is not available for private repositories on the free plan, so the second
+  run is the approval. Applying from a laptop still works the same way as before; do not run both at once.
+
 ## Pause / resume
 
 Terraform ignores node-count changes after creation, so a plain

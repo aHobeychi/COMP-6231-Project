@@ -1,0 +1,90 @@
+# C2: on every pull request that touches the Terraform, check formatting,
+# validate, plan (read-only identity, no state lock) and post the plan as a PR
+# comment (updated in place on later pushes). Nothing is applied here.
+name: terraform-plan
+
+on:
+  pull_request:
+    paths:
+      - "infra/terraform/**"
+      - ".github/workflows/terraform-plan.yml"
+
+permissions:
+  contents: read
+  id-token: write       # GCP login (tf-plan)
+  pull-requests: write  # PR comment
+
+concurrency:
+  group: terraform-plan-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.15.6
+          terraform_wrapper: false
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_PLAN_SA }}
+
+      - id: fmt
+        run: terraform fmt -check -diff -recursive
+        continue-on-error: true
+      - run: terraform init -input=false
+      - id: validate
+        run: terraform validate -no-color
+      - id: plan
+        run: |
+          set +e
+          terraform plan -input=false -lock=false -no-color -detailed-exitcode -out=tfplan > plan.txt 2>&1
+          code=$?
+          echo "exitcode=$code" >> "$GITHUB_OUTPUT"
+          cat plan.txt
+          # 0 = no changes, 2 = changes; anything else is an error
+          [ "$code" -eq 0 ] || [ "$code" -eq 2 ]
+
+      - name: Comment the plan on the PR
+        if: always() && steps.validate.outcome == 'success'
+        uses: actions/github-script@v9
+        env:
+          FMT: ${{ steps.fmt.outcome }}
+          PLAN_CODE: ${{ steps.plan.outputs.exitcode }}
+        with:
+          script: |
+            const fs = require("fs");
+            let plan = "";
+            try { plan = fs.readFileSync("infra/terraform/plan.txt", "utf8"); } catch {}
+            const summary = (plan.match(/^(Plan: .*|No changes\..*)$/m) || ["(plan failed, see the run log)"])[0];
+            if (plan.length > 60000) plan = "…(truncated, full plan in the run log)…\n" + plan.slice(-60000);
+            const marker = "<!-- terraform-plan -->";
+            const status = process.env.PLAN_CODE === "2" ? "changes" : process.env.PLAN_CODE === "0" ? "no changes" : "error";
+            const body = [
+              marker,
+              `### Terraform plan: ${status}`,
+              `\`fmt\`: ${process.env.FMT === "success" ? "✅" : "❌ run \`terraform fmt -recursive\`"} · \`validate\`: ✅ · **${summary}**`,
+              "",
+              `<details><summary>Show plan (commit ${context.sha.slice(0, 7)})</summary>`,
+              "",
+              "```", plan.trim(), "```",
+              "</details>",
+              "",
+              "Read-only plan by `tf-plan`. After merging, apply with the **terraform-apply** workflow (see infra/terraform/README.md).",
+            ].join("\n");
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+            const mine = comments.find(c => c.body && c.body.startsWith(marker));
+            if (mine) await github.rest.issues.updateComment({ owner, repo, comment_id: mine.id, body });
+            else await github.rest.issues.createComment({ owner, repo, issue_number, body });
+
+      - name: Fail if not formatted
+        if: steps.fmt.outcome != 'success'
+        run: echo "terraform fmt -check failed" && exit 1

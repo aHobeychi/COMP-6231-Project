@@ -1,0 +1,140 @@
+# C3: apply the Terraform from GitHub, as two deliberate manual steps. Never
+# runs on push.
+#
+#   1. Run with no input: read-only plan (tf-plan). The plan is shown in the run
+#      summary and saved as an artifact.
+#   2. An approver (repository variable TF_APPLY_APPROVERS, comma-separated
+#      GitHub logins) reads it, then runs again with plan_run_id = that run's ID.
+#      The exact saved plan is applied by terraform-deployer (main only).
+#
+# GitHub Environments with required reviewers are not available for private
+# repos on the free plan; this two-step run is the approval instead. Terraform
+# refuses a saved plan if the state changed after it was made.
+name: terraform-apply
+
+on:
+  workflow_dispatch:
+    inputs:
+      plan_run_id:
+        description: "Leave empty to plan. To apply: the run ID of a reviewed plan run (from its URL)."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  id-token: write
+  actions: read # download the plan artifact from the plan run
+
+concurrency:
+  group: terraform-apply
+  cancel-in-progress: false
+
+env:
+  TF_VERSION: 1.15.6
+
+jobs:
+  plan:
+    if: inputs.plan_run_id == ''
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_PLAN_SA }}
+      - run: terraform init -input=false
+      - id: plan
+        run: |
+          set +e
+          terraform plan -input=false -lock=false -no-color -detailed-exitcode -out=tfplan > plan.txt 2>&1
+          code=$?
+          cat plan.txt
+          [ "$code" -eq 0 ] || [ "$code" -eq 2 ] || exit 1
+          echo "changes=$([ "$code" -eq 2 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - name: Summary
+        run: |
+          {
+            if [ "${{ steps.plan.outputs.changes }}" = true ]; then
+              echo "### Terraform plan: changes to apply ($(grep -m1 '^Plan:' plan.txt))"
+              echo
+              echo "Review the plan below. To apply **exactly this plan**, an approver runs **terraform-apply** again on \`main\` with"
+              echo "\`plan_run_id = ${{ github.run_id }}\`:"
+              echo
+              echo '```'
+              echo "gh workflow run terraform-apply.yml --ref main -f plan_run_id=${{ github.run_id }}"
+              echo '```'
+            else
+              echo "### Terraform plan: no changes"
+              echo
+              echo "The infrastructure matches the code; nothing to apply."
+            fi
+            echo
+            echo '<details><summary>Plan</summary>'
+            echo
+            echo '```'
+            cat plan.txt
+            echo '```'
+            echo '</details>'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - if: steps.plan.outputs.changes == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: tfplan
+          path: |
+            infra/terraform/tfplan
+            infra/terraform/plan.txt
+          retention-days: 3
+
+  apply:
+    if: inputs.plan_run_id != ''
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - name: Check approver, branch and plan run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVERS: ${{ vars.TF_APPLY_APPROVERS }}
+          PLAN_RUN: ${{ inputs.plan_run_id }}
+        working-directory: .
+        run: |
+          case ",${APPROVERS// /}," in *",${{ github.triggering_actor }},"*) ;; *)
+            echo "::error::${{ github.triggering_actor }} is not in TF_APPLY_APPROVERS (${APPROVERS:-empty})"; exit 1;; esac
+          [ "${{ github.ref }}" = refs/heads/main ] || { echo "::error::apply only runs on main"; exit 1; }
+          read -r wf sha concl < <(gh api "repos/${{ github.repository }}/actions/runs/$PLAN_RUN" \
+            --jq '[.path, .head_sha, .conclusion] | @tsv')
+          [ "$wf" = .github/workflows/terraform-apply.yml ] || { echo "::error::run $PLAN_RUN is not a terraform-apply plan run"; exit 1; }
+          [ "$concl" = success ] || { echo "::error::plan run $PLAN_RUN did not succeed"; exit 1; }
+          [ "$sha" = "${{ github.sha }}" ] || { echo "::error::plan run was for commit $sha, main is now ${{ github.sha }}: plan again"; exit 1; }
+          echo "approved by ${{ github.triggering_actor }}: applying the plan from run $PLAN_RUN (commit ${sha:0:7})"
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: tfplan
+          path: infra/terraform
+          run-id: ${{ inputs.plan_run_id }}
+          github-token: ${{ github.token }}
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+      - run: terraform init -input=false
+      - run: terraform apply -input=false -no-color tfplan | tee apply.txt
+      - name: Summary
+        run: |
+          { echo "### Terraform apply (plan from run ${{ inputs.plan_run_id }}, approved by ${{ github.triggering_actor }})"
+            echo; echo "**$(grep -m1 '^Apply complete' apply.txt)**"
+            echo; echo '<details><summary>Output</summary>'; echo; echo '```'; cat apply.txt; echo '```'; echo '</details>'
+          } >> "$GITHUB_STEP_SUMMARY"
