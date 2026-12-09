@@ -74,8 +74,9 @@ The showpiece. Everything happens in the dashboard; no terminal needed.
 Shift-click skips the confirm popover. Redis, the dashboard and the toolbox
 are protected: clicking Redis explains why it is a single point of failure
 (one replica, no persistence), which is an honest limitation to mention.
-Kill mode only exists where the chaos component is deployed (local overlay);
-on GKE add it deliberately and set `CHAOS_TOKEN`.
+Kill mode is deployed on kind and GKE (chaos component in both overlays). On
+GKE open the dashboard only through `make port-forward`; it has no login, so
+it must not get a public IP. If that ever changes, set `CHAOS_TOKEN` first.
 
 Cost note: Traffic with the OpenRouter LLM costs about $0.01 per minute.
 For long rehearsals use `make llm-mode MODE=stub`.

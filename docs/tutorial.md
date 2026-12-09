@@ -194,8 +194,7 @@ events for the dashboard. Kubernetes injects these as env vars `POD_NAME` and
 `infra/k8s/base/` holds every manifest. `infra/k8s/overlays/local` and
 `overlays/gke` are thin layers on top that change **only the image name**
 (`localhost:5001/wikibot` vs Artifact Registry; the Makefile sets the tag to
-the short git SHA at deploy time). The one exception is the chaos component
-(dashboard kill mode), which only the local overlay includes. Same YAML everywhere is what makes the
+the short git SHA at deploy time). Same YAML everywhere is what makes the
 local demo "cloud-faithful". Try:
 
 ```bash
@@ -732,7 +731,7 @@ Kubernetes cluster where each "node" is a Docker container on your laptop.
 | Nodes | 1 control plane + 3 workers (Docker containers) | 3 × e2-standard-2 VMs |
 | Images | local registry `localhost:5001` | Artifact Registry |
 | Disks | `standard` storage class (local path) | `standard-rwo` (persistent disk) |
-| Manifests | `overlays/local` | `overlays/gke` (image refs differ; chaos component is local only) |
+| Manifests | `overlays/local` | `overlays/gke` (image refs only differ) |
 | Qdrant | same Helm chart, same values | same |
 | Postgres, OpenRouter, Hugging Face | same external services | same |
 

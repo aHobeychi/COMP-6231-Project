@@ -1,6 +1,9 @@
-# Dashboard kill mode (fault injection for the demo). Opt-in: the local overlay
-# includes this component; the gke overlay does not. To use it on GKE, add it to
-# that overlay AND set CHAOS_TOKEN in app-secrets so the endpoints need a token.
+# Dashboard kill mode (fault injection for the demo). Opt-in per overlay; the
+# local and gke overlays both include it. The dashboard is reached only through
+# kubectl port-forward, i.e. by people who can already delete pods, so no token
+# is set. If the dashboard Service is ever exposed (LoadBalancer/Ingress), set
+# CHAOS_TOKEN in app-secrets first; the browser then sends it from
+# localStorage: in the console, localStorage.setItem("wb.chaosToken", "<token>").
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
 resources:

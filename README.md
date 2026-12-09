@@ -51,7 +51,7 @@ infra/
   helm/          Qdrant values (shared + local/gke storage class)
   k8s/base       redis, worker, gateway, dashboard (+RBAC), toolbox
   k8s/jobs       loader Job + dataset cache PVC
-  k8s/overlays   local (kind) and gke: image refs (+ chaos component locally, see docs/demo-runbook.md)
+  k8s/overlays   local (kind) and gke: image refs only (both include the chaos component, see docs/demo-runbook.md)
 scripts/         demo_scale.sh, kill_worker.sh
 ```
 
@@ -77,4 +77,4 @@ make cloud-load        # dataset into Qdrant
 kubectl config use-context kind-wikibot   # back to local afterwards
 ```
 
-The cloud targets pin every kubectl/helm call to `gke_comp-6231-project_us-east1-b_wikibot` and refuse to run while the current context is `kind-*`, or with a `-dirty` tag. The local targets (`apply`, `deploy`, `load`, `secrets`, `qdrant`, `dev`) refuse any context that is not `kind-*`. Observation targets (`status`, `smoke`, `check-db`, the demos) act on the current context. `make render-gke` renders the gke overlay: against local it differs only in image references and the chaos component (local only, see `docs/demo-runbook.md`).
+The cloud targets pin every kubectl/helm call to `gke_comp-6231-project_us-east1-b_wikibot` and refuse to run while the current context is `kind-*`, or with a `-dirty` tag. The local targets (`apply`, `deploy`, `load`, `secrets`, `qdrant`, `dev`) refuse any context that is not `kind-*`. Observation targets (`status`, `smoke`, `check-db`, the demos) act on the current context. `make render-gke` renders the gke overlay: against local it differs only in image references. Kill mode is on in both; on GKE the dashboard is reached only through `make port-forward` (http://localhost:8080), never a public IP.
