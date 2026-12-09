@@ -38,6 +38,8 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
+        # explicit bash = bash -eo pipefail: a failing command before | tee fails the step
+        shell: bash
         working-directory: infra/terraform
     steps:
       - uses: actions/checkout@v7
@@ -97,6 +99,8 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
+        # explicit bash = bash -eo pipefail: a failing command before | tee fails the step
+        shell: bash
         working-directory: infra/terraform
     steps:
       - name: Check approver, branch and plan run
