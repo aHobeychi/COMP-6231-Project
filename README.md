@@ -65,11 +65,12 @@ scripts/         demo_scale.sh, kill_worker.sh
 - Versions are pinned: `app/requirements.txt` is a `pip freeze` of the tested image (torch is pinned in the Dockerfile), the Qdrant chart is `QDRANT_CHART_VERSION` in the Makefile, and the app image tag is the short git SHA (`<sha>-dirty` when anything under `app/` is modified or untracked), set by `make build`/`deploy`/`load`/`build-multiarch`.
 - Supabase (free plan) pauses after 7 idle days and the workers then crash-loop on startup: run `make check-db` before any session and unpause the project if it fails.
 
-**GKE: cluster created (paused at 0 nodes when idle), image in Artifact Registry, app not deployed yet.** Region `us-east1` / zone `us-east1-b` (`docs/evidence/gcp-quotas/quotas.md`); Terraform, pause and resume: `infra/terraform/README.md`.
+**GKE: app deployed with all 224,482 passages (`docs/evidence/gke-first-deploy.md`); the cluster is paused at 0 nodes when idle.** Region `us-east1` / zone `us-east1-b` (`docs/evidence/gcp-quotas/quotas.md`); Terraform, pause and resume: `infra/terraform/README.md`.
 
 Deploying to GKE uses its own targets; never `make run`/`scripts/run.sh` (kind only):
 
 ```bash
+export PATH="$(brew --prefix)/share/google-cloud-sdk/bin:$PATH"   # kubectl needs gke-gcloud-auth-plugin (Homebrew gcloud)
 make gke-credentials   # once per laptop: adds the GKE context and makes it current
 make cloud-deploy      # amd64 image to Artifact Registry (if missing), secrets, Qdrant (standard-rwo), app
 make cloud-load        # dataset into Qdrant

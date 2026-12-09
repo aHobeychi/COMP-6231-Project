@@ -19,7 +19,7 @@ us-east4 ranks 11th of 38 regions. Trade-off: from us-east1 each Postgres round 
 
 ## Quotas (us-east1; us-east4 identical)
 
-Need: 3 × e2-standard-2 = 6 vCPU (node upgrades replace one node at a time, `max_surge = 0`, so never more); 3 × 40 GB boot disks + 4 PVCs on `standard-rwo` (pd-balanced). PVCs requested at 4 Gi (Qdrant) and 3 Gi (dataset cache) may be rounded up to pd-balanced's 10 GiB minimum, so plan for ≈ 160 GB pd-balanced (counts as SSD). The "Required" column below is the card's threshold, with headroom over this need.
+Need: 3 × e2-standard-2 = 6 vCPU (node upgrades replace one node at a time, `max_surge = 0`, so never more); 3 × 40 GB boot disks + 4 PVCs on `standard-rwo` (pd-balanced). PVCs requested at 4 Gi (Qdrant) and 3 Gi (dataset cache); measured on GKE (2026-12-09) they were created at exactly those sizes, not rounded up, so the total is 3 × 40 + 3 × 4 + 3 = 135 GB pd-balanced (counts as SSD). The "Required" column below is the card's threshold, with headroom over this need.
 
 | Quota | Required | Limit | Usage | OK |
 |---|---|---|---|---|
