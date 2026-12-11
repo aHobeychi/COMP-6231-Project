@@ -1,0 +1,155 @@
+# C4: pause / resume / status / destroy the wikibot GKE cluster from GitHub.
+# Manual only, never runs on push. Uses terraform-deployer, which only works from main.
+#
+#   status   read the cluster state (RUNNING, node count)
+#   pause    resize the node pool to 0 (VMs stop billing, PVC disks and control plane stay)
+#   resume   resize the node pool back to 3 and wait for nodes, Qdrant and workers
+#   destroy  terraform destroy of the cluster (approvers only, typed confirmation)
+#
+# Run: Actions -> gke-power -> Run workflow, or
+#   gh workflow run gke-power.yml --ref main -f action=pause
+name: gke-power
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "What to do with the wikibot cluster"
+        type: choice
+        required: true
+        options:
+          - status
+          - pause
+          - resume
+          - destroy
+      confirm:
+        description: 'destroy only: type "destroy wikibot" to confirm'
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  id-token: write # keyless GCP login
+
+# Same group as terraform-apply so a resize never overlaps a Terraform apply or destroy.
+concurrency:
+  group: terraform-apply
+  cancel-in-progress: false
+
+env:
+  CLUSTER: wikibot
+  ZONE: us-east1-b
+  POOL: primary
+  NODES: "3"
+  TF_VERSION: 1.15.6
+  # Terraform addresses removed by "destroy". Check them with `terraform state list`.
+  # Destroying only the cluster (and its node pool, which depends on it) keeps the
+  # Workload Identity / service accounts that this very workflow logs in with.
+  DESTROY_TARGETS: "google_container_cluster.wikibot"
+
+jobs:
+  power:
+    name: ${{ inputs.action }}
+    if: inputs.action != 'destroy'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+      - uses: google-github-actions/setup-gcloud@v3
+        with:
+          install_components: gke-gcloud-auth-plugin
+      - name: Run ${{ inputs.action }}
+        shell: bash
+        env:
+          ACTION: ${{ inputs.action }}
+          PROJECT: ${{ vars.GCP_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          case "$ACTION" in
+            status) ;;
+            pause)
+              gcloud container clusters resize "$CLUSTER" --node-pool "$POOL" --num-nodes 0 \
+                --zone "$ZONE" --project "$PROJECT" --quiet
+              ;;
+            resume)
+              gcloud container clusters resize "$CLUSTER" --node-pool "$POOL" --num-nodes "$NODES" \
+                --zone "$ZONE" --project "$PROJECT" --quiet
+              gcloud container clusters get-credentials "$CLUSTER" --zone "$ZONE" --project "$PROJECT"
+              kubectl wait --for=condition=Ready node --all --timeout=10m
+              kubectl -n wikibot rollout status sts/qdrant --timeout=10m
+              # Workers crash-loop if Supabase is paused (free plan, 7 idle days): unpause it and re-run.
+              kubectl -n wikibot rollout status deploy/worker --timeout=10m
+              ;;
+          esac
+          read -r status nodes < <(gcloud container clusters describe "$CLUSTER" \
+            --zone "$ZONE" --project "$PROJECT" --format='value(status,currentNodeCount)')
+          {
+            echo "### gke-power: $ACTION"
+            echo
+            echo "Cluster \`$CLUSTER\`: **${status:-unknown}**, **${nodes:-0}** node(s)"
+            if [ "$ACTION" = pause ]; then
+              echo
+              echo "Paused. PVC disks and the control plane remain, only the VMs stopped billing."
+            fi
+            if [ "$ACTION" = resume ]; then
+              echo
+              echo "Resumed. Open the dashboard with \`make port-forward\` from a laptop."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  destroy:
+    name: destroy
+    if: inputs.action == 'destroy'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: infra/terraform
+    steps:
+      - name: Check approver, branch and confirmation
+        working-directory: .
+        env:
+          APPROVERS: ${{ vars.TF_APPLY_APPROVERS }}
+          ACTOR: ${{ github.triggering_actor }}
+          CONFIRM: ${{ inputs.confirm }}
+          REF: ${{ github.ref }}
+        run: |
+          case ",${APPROVERS// /}," in *",$ACTOR,"*) ;; *)
+            echo "::error::$ACTOR is not in TF_APPLY_APPROVERS (${APPROVERS:-empty})"; exit 1;; esac
+          [ "$REF" = refs/heads/main ] || { echo "::error::destroy only runs on main"; exit 1; }
+          [ "$CONFIRM" = "destroy wikibot" ] || { echo "::error::type exactly: destroy wikibot"; exit 1; }
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+      - run: terraform init -input=false
+      - name: Plan destroy
+        run: |
+          args=()
+          for t in $DESTROY_TARGETS; do args+=("-target=$t"); done
+          terraform plan -destroy -input=false -no-color "${args[@]}" -out=tfdestroy | tee plan.txt
+      - name: Destroy
+        run: terraform apply -input=false -no-color tfdestroy | tee destroy.txt
+      - name: Summary
+        run: |
+          {
+            echo "### gke-power: destroy (approved by ${{ github.triggering_actor }})"
+            echo
+            echo "**$(grep -m1 '^Apply complete' destroy.txt)**"
+            echo
+            echo "Rebuild: run **terraform-apply** (plan, then apply), then \`make cloud-deploy\` and \`make cloud-load\`."
+            echo
+            echo '<details><summary>Output</summary>'
+            echo
+            echo '```'
+            cat destroy.txt
+            echo '```'
+            echo '</details>'
+          } >> "$GITHUB_STEP_SUMMARY"
