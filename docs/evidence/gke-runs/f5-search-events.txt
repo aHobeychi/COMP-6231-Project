@@ -1,0 +1,19 @@
+{"status": "ok", "coordinator": "qdrant-0", "failed_over": [], "consistency": "1", "latency_ms": 176, "query": "Amazon rainforest", "hits": [{"title": "Amazon rainforest", "score": 0.9281}, {"title": 
+{"status": "ok", "coordinator": "qdrant-0", "failed_over": [{"pod": "qdrant-2", "error": "[Errno -2] Name or service not known"}], "consistency": "1", "latency_ms": 219, "query": "Albert Einstein biog
+{"status": "ok", "coordinator": "qdrant-0", "failed_over": [{"pod": "qdrant-2", "error": "[Errno -2] Name or service not known"}], "consistency": "1", "latency_ms": 176, "query": "DNA definition and s
+{"status": "ok", "coordinator": "qdrant-1", "failed_over": [], "consistency": "1", "latency_ms": 693, "query": "French Revolution history causes events outcomes", "hits": [{"title": "French Revolution
+{"status": "ok", "coordinator": "qdrant-0", "failed_over": [{"pod": "qdrant-2", "error": "[Errno -2] Name or service not known"}], "consistency": "1", "latency_ms": 292, "query": "Volcanoes definition
+{"status": "ok", "coordinator": "qdrant-1", "failed_over": [], "consistency": "1", "latency_ms": 759, "query": "Marie Curie biography and discoveries", "hits": [{"title": "\u00c8ve Curie", "score": 0.
+{"status": "ok", "coordinator": "qdrant-0", "failed_over": [], "consistency": "1", "latency_ms": 359, "query": "Great Wall of China", "hits": [{"title": "Great Wall of China", "score": 0.925}, {"title
+{"status": "ok", "coordinator": "qdrant-1", "failed_over": [], "consistency": "1", "latency_ms": 824, "query": "black holes", "hits": [{"title": "Black hole", "score": 0.9457}, {"title": "Micro black 
+{"status": "ok", "coordinator": "qdrant-0", "failed_over": [], "consistency": "1", "latency_ms": 385, "query": "photosynthesis process explanation", "hits": [{"title": "Light-independent reaction", "s
+{"status": "ok", "coordinator": "qdrant-0", "failed_over": [], "consistency": "1", "latency_ms": 535, "query": "Eiffel Tower history and facts", "hits": [{"title": "Eiffel Tower", "score": 0.9011}, {"
+{"status": "ok", "coordinator": "qdrant-0", "failed_over": [{"pod": "qdrant-2", "error": "[Errno -2] Name or service not known"}], "consistency": "1", "latency_ms": 606, "query": "Ada Lovelace biograp
+{"status": "ok", "coordinator": "qdrant-0", "failed_over": [{"pod": "qdrant-2", "error": "[Errno -2] Name or service not known"}], "consistency": "1", "latency_ms": 583, "query": "Roman Empire history
+{"status": "ok", "coordinator": "qdrant-1", "failed_over": [], "consistency": "1", "latency_ms": 19, "query": "Amazon rainforest", "hits": [{"title": "Amazon rainforest", "score": 0.9281}, {"title": "
+{"status": "ok", "coordinator": "qdrant-2", "failed_over": [], "consistency": "1", "latency_ms": 27, "query": "Albert Einstein biography", "hits": [{"title": "Albert Einstein", "score": 0.9175}, {"tit
+{"status": "ok", "coordinator": "qdrant-1", "failed_over": [], "consistency": "1", "latency_ms": 22, "query": "DNA definition", "hits": [{"title": "DNA", "score": 0.9031}, {"title": "Nuclear DNA", "sc
+{"status": "ok", "coordinator": "qdrant-1", "failed_over": [], "consistency": "1", "latency_ms": 51, "query": "French Revolution", "hits": [{"title": "French Revolution", "score": 0.9291}, {"title": "
+{"status": "ok", "coordinator": "qdrant-0", "failed_over": [], "consistency": "1", "latency_ms": 55, "query": "volcanoes definition formation types effects", "hits": [{"title": "Volcano", "score": 0.8
+{"status": "ok", "coordinator": "qdrant-0", "failed_over": [], "consistency": "1", "latency_ms": 26, "query": "Marie Curie biography and contributions", "hits": [{"title": "\u00c8ve Curie", "score": 0
+{"status": "ok", "coordinator": "qdrant-2", "failed_over": [], "consistency": "1", "latency_ms": 44, "query": "Great Wall of China", "hits": [{"title": "Great Wall of China", "score": 0.925}, {"title"

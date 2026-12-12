@@ -1,0 +1,4 @@
+NAME       READY   STATUS    RESTARTS   AGE    IP           NODE                                NOMINATED NODE   READINESS GATES
+qdrant-0   1/1     Running   0          3d1h   10.52.0.21   gke-wikibot-primary-84cb0528-g4rx   <none>           <none>
+qdrant-1   1/1     Running   0          3d1h   10.52.1.3    gke-wikibot-primary-84cb0528-lptx   <none>           <none>
+qdrant-2   1/1     Running   0          3d1h   10.52.2.4    gke-wikibot-primary-84cb0528-8mkq   <none>           <none>

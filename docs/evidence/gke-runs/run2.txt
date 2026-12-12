@@ -1,0 +1,52 @@
+./scripts/demo_scale.sh
+deployment.apps/worker env updated
+deleted 60 cache keys
+=== 1 worker(s)
+deployment.apps/worker scaled
+Waiting for deployment "worker" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "worker" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "worker" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "worker" rollout to finish: 1 old replicas are pending termination...
+deployment "worker" successfully rolled out
+{
+  "n": 60,
+  "ok": 60,
+  "wall_s": 411.4,
+  "q_per_min": 8.8,
+  "p50_s": 133.56,
+  "p95_s": 141.01,
+  "per_worker": {
+    "worker-775569bccb-c4khb": 60
+  },
+  "label": "1-worker",
+  "llm": "stub",
+  "ts": 1797024984.8583145
+}
+=== 3 worker(s)
+deployment.apps/worker scaled
+Waiting for deployment "worker" rollout to finish: 1 of 3 updated replicas are available...
+Waiting for deployment "worker" rollout to finish: 2 of 3 updated replicas are available...
+deployment "worker" successfully rolled out
+{
+  "n": 60,
+  "ok": 60,
+  "wall_s": 135.2,
+  "q_per_min": 26.6,
+  "p50_s": 41.18,
+  "p95_s": 47.12,
+  "per_worker": {
+    "worker-775569bccb-c4khb": 20,
+    "worker-775569bccb-5qbkz": 20,
+    "worker-775569bccb-nkrtq": 20
+  },
+  "label": "3-worker",
+  "llm": "stub",
+  "ts": 1797025144.2967825
+}
+
+label           llm           n   ok   q/min   p50 s   p95 s  workers used
+1-worker        stub         60   60     8.8  133.56  141.01  1
+3-worker        stub         60   60    26.6   41.18   47.12  3
+--- restoring LLM mode (from .env secret) and 3 workers
+deployment.apps/worker env updated
+deployment.apps/worker scaled

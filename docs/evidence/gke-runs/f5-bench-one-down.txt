@@ -1,0 +1,14 @@
+kubectl  -n wikibot exec deploy/toolbox -- python -m wikibot.tools.consistency_bench --label one-down
+[one-down] coordinator pod: qdrant-0, 100 ops per setting
+
+setting                                  p50 ms   p95 ms  errors  last error
+------------------------------------------------------------------------------------------
+read  consistency=1                        22.4    175.6       0  
+read  consistency=majority                    -        -     100  Unexpected Response: 500 (Internal Server Error)
+read  consistency=all                         -        -     100  Unexpected Response: 500 (Internal Server Error)
+write wcf=1 ordering=weak                   8.3     16.6       0  
+write wcf=1 ordering=medium                 8.0     12.7       0  
+write wcf=1 ordering=strong                 9.2     12.6      69  Unexpected Response: 500 (Internal Server Error)
+write wcf=2 ordering=weak                   7.7     10.9       0  
+write wcf=2 ordering=medium                 7.8     10.5       0  
+write wcf=2 ordering=strong                 9.6     12.1      69  Unexpected Response: 500 (Internal Server Error)

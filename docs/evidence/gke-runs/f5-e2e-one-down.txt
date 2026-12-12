@@ -1,0 +1,16 @@
+{
+  "n": 12,
+  "ok": 12,
+  "wall_s": 22.4,
+  "q_per_min": 32.1,
+  "p50_s": 6.15,
+  "p95_s": 10.06,
+  "per_worker": {
+    "worker-7fb8d445bf-rtzrb": 4,
+    "worker-7fb8d445bf-t49l2": 4,
+    "worker-7fb8d445bf-2g9km": 4
+  },
+  "label": "e2e-one-down",
+  "llm": "openrouter",
+  "ts": 1797093242.0972352
+}

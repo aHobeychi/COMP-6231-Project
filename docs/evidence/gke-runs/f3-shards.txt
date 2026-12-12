@@ -1,0 +1,19 @@
+kubectl  -n wikibot exec deploy/toolbox -- python -m wikibot.tools.shards
+collection: wikipedia   pods down: none
+
+shard  pod          state           points
+------------------------------------------
+    0  qdrant-1     Active           37157
+    0  qdrant-2     Active           37157
+    1  qdrant-0     Active           35132
+    1  qdrant-2     Active           35132
+    2  qdrant-0     Active           30724
+    2  qdrant-1     Active           30724
+    3  qdrant-1     Active           38954
+    3  qdrant-2     Active           38954
+    4  qdrant-0     Active           38683
+    4  qdrant-2     Active           38683
+    5  qdrant-0     Active           43832
+    5  qdrant-1     Active           43832
+------------------------------------------
+distinct points (one replica per shard): 224482

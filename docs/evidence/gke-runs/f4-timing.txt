@@ -1,0 +1,5 @@
+first : 35 ms {"job_id": "cfe3b3be2340", "status": "queued", "source": "worker"}
+answered by worker-7fb8d445bf-2g9km
+repeat: cache 0.54 ms (gateway)
+repeat round trip ms: p50 4.5 max 10.3
+variant: cache 4.9 ms

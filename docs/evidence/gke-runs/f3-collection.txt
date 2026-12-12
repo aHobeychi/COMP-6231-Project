@@ -1,0 +1,13 @@
+{
+ "points_count": 224482,
+ "params": {
+  "vectors": {
+   "size": 384,
+   "distance": "Cosine"
+  },
+  "shard_number": 6,
+  "replication_factor": 2,
+  "write_consistency_factor": 1,
+  "on_disk_payload": true
+ }
+}

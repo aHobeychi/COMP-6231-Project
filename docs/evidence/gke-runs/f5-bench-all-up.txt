@@ -1,0 +1,14 @@
+kubectl  -n wikibot exec deploy/toolbox -- python -m wikibot.tools.consistency_bench --label all-up
+[all-up] coordinator pod: qdrant-0, 100 ops per setting
+
+setting                                  p50 ms   p95 ms  errors  last error
+------------------------------------------------------------------------------------------
+read  consistency=1                        24.9     90.1       0  
+read  consistency=majority                 27.8    141.0       0  
+read  consistency=all                      21.0     59.0       0  
+write wcf=1 ordering=weak                   9.7     14.5       0  
+write wcf=1 ordering=medium                10.8     16.9       0  
+write wcf=1 ordering=strong                10.9     17.0       0  
+write wcf=2 ordering=weak                  10.4     17.4       0  
+write wcf=2 ordering=medium                11.4     16.9       0  
+write wcf=2 ordering=strong                11.6     19.1       0  
